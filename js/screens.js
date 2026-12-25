@@ -504,8 +504,9 @@ const SplitView = {
     </div>`;
   },
   pop(l) {
+    /* 닫기 버튼은 카드 안 머리줄에 (카드 밖으로 튀어나와 지도 글자를 가리지 않게) */
     return `<div class="card dk-pop-card">
-      <button class="icon-btn dk-pop-close" data-pop-close aria-label="요약 닫기">${icon("x", "ic-18")}</button>
+      <div class="dk-pop-head"><span>${icon("pin", "ic-16")}선택한 매물</span><button class="icon-btn dk-pop-close" data-pop-close aria-label="요약 닫기">${icon("x", "ic-18")}</button></div>
       ${UI.listingRow(l)}
     </div>`;
   },
@@ -560,9 +561,35 @@ const SplitView = {
       $$("[data-pin]", view).forEach(p => { const on = Number(p.dataset.pin) === id; p.classList.toggle("is-selected", on); p.setAttribute("aria-pressed", on); });
       $$(".dk-split-rows .lrow", view).forEach(r => r.classList.toggle("is-selected", Number(r.dataset.id) === id));
       pop.innerHTML = id ? SplitView.pop(byId(id)) : "";
+      place();
       const row = id && $(`.dk-split-rows .lrow[data-id="${id}"]`, view);
       if (row) list.scrollTo({ top: row.offsetTop - 8, behavior: "smooth" });
     };
+    /* 요약 카드 위치: 네 모서리 중 선택한 핀(과 지명)을 가리지 않고, 다른 핀을 가장 적게 가리는 곳 */
+    const place = () => {
+      const opts = [[], ["is-flip"], ["is-top"], ["is-top", "is-flip"]];
+      const set = o => { pop.classList.remove("is-flip", "is-top"); o.forEach(c => pop.classList.add(c)); };
+      set([]);
+      if (!State.mapSelected || !pop.firstElementChild) return;
+      const ov = (a, b, pad = 8) => !(a.right + pad < b.left || a.left - pad > b.right || a.bottom + pad < b.top || a.top - pad > b.bottom);
+      let best = null;
+      opts.forEach((o, i) => {
+        set(o);
+        const b = pop.getBoundingClientRect();
+        let cost = i * 0.1; /* 같으면 기본 위치 우선 */
+        $$("[data-pin]", view).forEach(p => {
+          const sel = Number(p.dataset.pin) === State.mapSelected, lab = p.nextElementSibling;
+          const hit = ov(p.getBoundingClientRect(), b) || (lab && ov(lab.getBoundingClientRect(), b, 0));
+          if (hit) cost += sel ? 100 : 1;
+        });
+        if (!best || cost < best.cost) best = { o, cost };
+      });
+      set(best.o);
+    };
+    place();
+    let rt;
+    const onResize = () => { if (!pop.isConnected) return window.removeEventListener("resize", onResize); clearTimeout(rt); rt = setTimeout(place, 120); };
+    window.addEventListener("resize", onResize);
     $$("[data-pin]", view).forEach(p => p.addEventListener("click", () => {
       const id = Number(p.dataset.pin);
       select(State.mapSelected === id ? null : id);
@@ -755,6 +782,8 @@ const DetailScreen = {
     const hasReport = l.id === DATA.report.listingId;
     const similar = DATA.listings.filter(x => x.id !== l.id && (x.jimok === l.jimok || x.region === l.region)).slice(0, 4);
     const on = Store.has(l.id);
+    const terrain = l.terrain.split(" · "), single = l.parcels.length === 1;
+    const parcelSum = l.parcels.reduce((s, p) => s + p.areaM2, 0);
     return `<div class="dk-page dk-detail">
       <div class="dk-pagebar">
         <button class="btn btn-ghost dk-back" data-back>${icon("chev-l", "ic-18")}뒤로</button>
@@ -764,14 +793,19 @@ const DetailScreen = {
         </div>
       </div>
 
-      <div class="dk-gallery">
-        <div class="dk-gallery-main" data-main>${DetailScreen.widePhoto(l, 0)}<span class="gallery-count num" aria-live="polite"><b>1</b> / 4</span></div>
-        <div class="dk-gallery-thumbs" role="group" aria-label="매물 사진 4장">
-          ${[0, 1, 2, 3].map(i => `<button class="dk-thumb" data-thumb="${i}" aria-pressed="${i === 0}" aria-label="사진 ${i + 1} 크게 보기">${UI.photo(l.photo, l.seed, i)}</button>`).join("")}
-        </div>
-      </div>
-
       <div class="dk-detail-grid">
+        <!-- 읽는 순서: 제목 → 사진 → 요약·행동 카드 → 자세한 정보 (PC 는 요약 카드가 오른쪽에서 제목 윗선부터 따라옴) -->
+        <section class="dk-detail-head" aria-label="매물 제목과 사진">
+          <h1 class="dk-title">${esc(l.title)}</h1>
+          <p class="d-addr">${icon("pin", "ic-16")}${esc(l.addr)}</p>
+          <div class="dk-gallery">
+            <div class="dk-gallery-main" data-main>${DetailScreen.widePhoto(l, 0)}<span class="gallery-count num" aria-live="polite"><b>1</b> / 4</span></div>
+            <div class="dk-gallery-thumbs" role="group" aria-label="매물 사진 4장">
+              ${[0, 1, 2, 3].map(i => `<button class="dk-thumb" data-thumb="${i}" aria-pressed="${i === 0}" aria-label="사진 ${i + 1} 크게 보기">${UI.photo(l.photo, l.seed, i)}</button>`).join("")}
+            </div>
+          </div>
+        </section>
+
         <aside class="dk-detail-aside" aria-label="매물 요약과 문의">
           <div class="dk-sticky">
             <div class="card dk-buy">
@@ -807,16 +841,13 @@ const DetailScreen = {
         </aside>
 
         <div class="dk-detail-main">
-          <section class="dk-block">
-            <h1 class="dk-title">${esc(l.title)}</h1>
-            <p class="d-addr">${icon("pin", "ic-16")}${esc(l.addr)}</p>
-            <dl class="d-facts dk-facts">
-              <div><dt>${icon("area", "ic-18")}면적</dt><dd class="num">${fmt.m2(l.areaM2)}<small>${fmt.pyText(l.areaM2)}</small></dd></div>
-              <div><dt>${icon("tree", "ic-18")}지목</dt><dd>${l.jimok}<small>${l.landUse}</small></dd></div>
-              <div><dt>${icon("layers", "ic-18")}용도지역</dt><dd>${l.zone}<small>${l.parcels.length}필지</small></dd></div>
-              <div><dt>${icon("calendar", "ic-18")}등록일</dt><dd class="num">${l.updated}<small>${l.status}</small></dd></div>
-            </dl>
-          </section>
+          <!-- 요약 카드(면적·지목·용도지역)와 겹치지 않는 정보 4칸 -->
+          <dl class="d-facts dk-facts dk-block">
+            <div><dt>${icon("file", "ic-18")}개별공시지가</dt><dd class="num">${fmt.n(l.official)}원/㎡<small>평당 ${fmt.won(officialPy)}</small></dd></div>
+            <div><dt>${icon("map", "ic-18")}지형 · 도로</dt><dd>${terrain[0]}<small>${terrain.slice(1).join(" · ")}</small></dd></div>
+            <div><dt>${icon("area", "ic-18")}필지</dt><dd class="num">${l.parcels.length}필지<small>합계 ${fmt.m2(parcelSum)}</small></dd></div>
+            <div><dt>${icon("calendar", "ic-18")}등록일</dt><dd class="num">${l.updated}<small>${l.status}</small></dd></div>
+          </dl>
 
           <section class="dk-block">
             ${hasReport ? `<a class="ai-preview card" href="#/report/${l.id}">
@@ -858,10 +889,12 @@ const DetailScreen = {
             </dl>
           </section>
 
+          <!-- 필지가 1개면 필지 카드와 위치 지도를 나란히 (빈 반쪽 없음) -->
+          <div class="dk-block dk-parcel-loc${single ? " dk-2col" : ""}">
           <section class="dk-block">
             <div class="section-head" style="min-height:0"><h2 class="h-sec" style="margin:0">필지 목록 <span class="h-count num">${l.parcels.length}</span></h2>
-              <span class="muted num">합계 ${fmt.m2(l.parcels.reduce((s, p) => s + p.areaM2, 0))}</span></div>
-            <ul class="parcels dk-parcels">
+              <span class="muted num">합계 ${fmt.m2(parcelSum)}</span></div>
+            <ul class="parcels dk-parcels ${single ? "is-single" : ""}">
               ${l.parcels.map((p, i) => `<li class="parcel">
                 <div class="parcel-head"><span class="parcel-idx num">${i + 1}</span><b class="num">${p.no}</b><span class="badge badge-navy">${p.jimok}</span></div>
                 <dl class="parcel-grid">
@@ -880,6 +913,7 @@ const DetailScreen = {
             <div class="mini-map card dk-mini-map">${DetailScreen.miniMap()}<span class="mini-map-tag">${icon("pin", "ic-16")}${esc(l.parcels[0].no)} 지번 기준</span></div>
             <p class="muted" style="margin-top:8px">지도와 필지 경계는 시제품용 예시예요. 실제 서비스에서는 연속지적도로 표시합니다.</p>
           </section>
+          </div>
         </div>
       </div>
 
@@ -1066,7 +1100,8 @@ const AiScreen = {
       const lis = $$(".progress-steps li", el);
       lis.forEach((li, i) => setTimeout(() => { li.classList.add("is-done"); if (lis[i + 1]) lis[i + 1].classList.add("is-active"); }, 450 * (i + 1)));
       lis[0].classList.add("is-active");
-      setTimeout(() => { close(); location.hash = `#/report/${DATA.report.listingId}`; }, 450 * steps.length + 500);
+      /* 분석 중에 닫거나 뒤로 가서 시트가 사라졌으면 리포트로 넘어가지 않음 */
+      setTimeout(() => { if (!el.isConnected || !el.classList.contains("is-open")) return; close(); location.hash = `#/report/${DATA.report.listingId}`; }, 450 * steps.length + 500);
     });
   }
 };
@@ -1100,6 +1135,7 @@ const SavedScreen = {
     State.compare = State.compare.filter(id => ids.includes(id));
     const sel = State.compare.map(byId);
     const n = sel.length;
+    const add = n === 2; /* 2개만 비교할 때: 열이 512px 로 늘어나지 않도록 세 번째 칸에 ‘매물 추가’ 안내 */
     if (!items.length) return `<div class="dk-page"><header class="dk-head"><h1>관심 매물</h1></header>
       <div class="empty card">${icon("heart")}<b>아직 관심 매물이 없어요</b>매물의 하트를 눌러 저장해 보세요.<br><a class="btn btn-primary" href="#/list">매물 보러 가기</a></div></div>${wideFooter()}`;
     return `<div class="dk-page">
@@ -1111,16 +1147,16 @@ const SavedScreen = {
         <table class="dk-table">
           <caption class="sr-only">관심 매물 ${items.length}건</caption>
           <thead><tr>
-            <th scope="col" class="c-check">비교</th><th scope="col">매물</th><th scope="col" class="c-num">가격</th><th scope="col" class="c-num">평당가</th>
-            <th scope="col" class="c-num">면적</th><th scope="col">지목 · 용도지역</th><th scope="col">AI 점수</th><th scope="col"><span class="sr-only">관심 해제</span></th>
+            <th scope="col" class="c-check">비교</th><th scope="col">매물</th><th scope="col" class="c-num">가격</th><th scope="col" class="c-num c-wide">평당가</th>
+            <th scope="col" class="c-num">면적</th><th scope="col" class="c-wide">지목 · 용도지역</th><th scope="col">AI 점수</th><th scope="col"><span class="sr-only">관심 해제</span></th>
           </tr></thead>
           <tbody>${items.map(l => `<tr class="${State.compare.includes(l.id) ? "is-picked" : ""}">
             <td class="c-check"><button class="check-btn" data-cmp="${l.id}" role="checkbox" aria-checked="${State.compare.includes(l.id)}" aria-label="${esc(l.title)} 비교에 추가">${icon("check", "ic-18")}</button></td>
-            <td><a class="dk-tcell" href="#/detail/${l.id}"><span class="dk-tthumb">${UI.photo(l.photo, l.seed)}</span><span><b>${esc(l.title)}</b><small>${esc(l.sido)} ${esc(l.sigungu)} · <span class="num">매물번호 ${l.no}</span></small></span></a></td>
-            <td class="c-num num"><b>${fmt.man(l.price)}</b></td>
-            <td class="c-num num">${fmt.perPy(l).toFixed(1)}만원</td>
+            <td><a class="dk-tcell" href="#/detail/${l.id}"><span class="dk-tthumb">${UI.photo(l.photo, l.seed)}</span><span><b>${esc(l.title)}</b><small>${esc(l.sido)} ${esc(l.sigungu)} · <span class="num">매물번호 ${l.no}</span></small><span class="dk-t-tags"><span class="badge badge-navy">${l.jimok}</span><span class="badge">${l.zone}</span></span></span></a></td>
+            <td class="c-num num"><b>${fmt.man(l.price)}</b><small class="dk-t-sub">평당 ${fmt.perPy(l).toFixed(1)}만원</small></td>
+            <td class="c-num num c-wide">${fmt.perPy(l).toFixed(1)}만원</td>
             <td class="c-num num">${fmt.pyText(l.areaM2)}<small>${fmt.m2(l.areaM2)}</small></td>
-            <td><span class="badge badge-navy">${l.jimok}</span> <span class="badge">${l.zone}</span></td>
+            <td class="c-wide"><span class="badge badge-navy">${l.jimok}</span> <span class="badge">${l.zone}</span></td>
             <td>${aiChip(l.ai)}</td>
             <td class="c-fav">${UI.fav(l.id)}</td>
           </tr>`).join("")}</tbody>
@@ -1132,8 +1168,8 @@ const SavedScreen = {
         ${n < 2 ? `<div class="empty card">${icon("compare")}<b>2개 이상 고르면 비교표가 나타나요</b>위 표 왼쪽의 비교 칸을 눌러 주세요.</div>` : `<div class="card dk-table-card">
           <table class="dk-table dk-cmp">
             <caption class="sr-only">매물 ${n}개 비교</caption>
-            <thead><tr><th scope="col" class="dk-cmp-label"><span class="sr-only">항목</span></th>${sel.map(l => `<th scope="col"><a class="dk-cmp-head" href="#/detail/${l.id}"><span class="dk-cmp-img">${DetailScreen.widePhoto(l, 0)}</span><b>${esc(l.title)}</b></a></th>`).join("")}</tr></thead>
-            <tbody>${compareRows(sel).map(([label, f, best]) => `<tr><th scope="row" class="dk-cmp-label">${label}</th>${sel.map(l => { const b = best && best(l); return `<td class="num">${f(l)}${b ? `<span class="badge badge-accent cmp-best">${b}</span>` : ""}</td>`; }).join("")}</tr>`).join("")}</tbody>
+            <thead><tr><th scope="col" class="dk-cmp-label"><span class="sr-only">항목</span></th>${sel.map(l => `<th scope="col"><a class="dk-cmp-head" href="#/detail/${l.id}"><span class="dk-cmp-img">${DetailScreen.widePhoto(l, 0)}</span><b>${esc(l.title)}</b></a></th>`).join("")}${add ? `<th scope="col" class="dk-cmp-add"><span class="dk-cmp-add-box">${icon("compare")}<b>매물 추가</b><span>위 표에서 1개 더 고르면 여기에 나란히 보여요</span></span></th>` : ""}</tr></thead>
+            <tbody>${compareRows(sel).map(([label, f, best, sub]) => `<tr><th scope="row" class="dk-cmp-label">${label}</th>${sel.map(l => { const b = best && best(l); return `<td class="num"><span class="dk-cmp-val">${f(l)}${b ? `<span class="badge badge-accent cmp-best">${b}</span>` : ""}</span>${sub ? `<small>${sub(l)}</small>` : ""}</td>`; }).join("")}${add ? `<td class="dk-cmp-empty"></td>` : ""}</tr>`).join("")}</tbody>
           </table>
         </div>`}
       </section>
@@ -1153,13 +1189,13 @@ const SavedScreen = {
   }
 };
 
-/* 비교 항목: [라벨, 값, 순위 배지] — 모바일 비교 시트와 PC 비교표가 같이 씀 */
+/* 비교 항목: [라벨, 값, 순위 배지, 작은 보조 값] — 모바일 비교 시트와 PC 비교표가 같이 씀 */
 function compareRows(items) {
   const min = (f) => Math.min(...items.map(f)), max = (f) => Math.max(...items.map(f));
   return [
     ["가격", l => fmt.man(l.price), l => l.price === min(x => x.price) ? "최저" : ""],
     ["평당가", l => `${fmt.perPy(l).toFixed(1)}만원`, l => fmt.perPy(l) === min(fmt.perPy) ? "최저" : ""],
-    ["면적", l => `${fmt.pyText(l.areaM2)}<small>${fmt.m2(l.areaM2)}</small>`, l => l.areaM2 === max(x => x.areaM2) ? "최대" : ""],
+    ["면적", l => fmt.pyText(l.areaM2), l => l.areaM2 === max(x => x.areaM2) ? "최대" : "", l => fmt.m2(l.areaM2)],
     ["지목", l => l.jimok], ["용도지역", l => l.zone],
     ["AI 점수", l => `<span class="ai-chip tone-${TONE.of(l.ai)}">${icon(TONE.icon[TONE.of(l.ai)])}${l.ai}점 ${TONE.label[TONE.of(l.ai)]}</span>`, l => l.ai === max(x => x.ai) ? "최고" : ""],
     ["공시지가", l => `${fmt.n(l.official)}원/㎡`],
@@ -1174,8 +1210,8 @@ function openCompare(items) {
     title: `매물 비교 <span class="num muted">${items.length}</span>`, label: "매물 비교", cls: "sheet-tall",
     body: `<div class="cmp">
       <div class="cmp-head" style="${cols}">${items.map(l => `<a href="#/detail/${l.id}" data-close class="cmp-card"><div class="cmp-img">${UI.photo(l.photo, l.seed)}</div><b>${esc(l.title)}</b></a>`).join("")}</div>
-      ${rows.map(([label, f, best]) => `<div class="cmp-row"><div class="cmp-label">${label}</div>
-        <div class="cmp-vals" style="${cols}">${items.map(l => { const b = best && best(l); return `<div class="num">${f(l)}${b ? `<span class="badge badge-accent cmp-best">${b}</span>` : ""}</div>`; }).join("")}</div></div>`).join("")}
+      ${rows.map(([label, f, best, sub]) => `<div class="cmp-row"><div class="cmp-label">${label}</div>
+        <div class="cmp-vals" style="${cols}">${items.map(l => { const b = best && best(l); return `<div class="num">${f(l)}${sub ? `<small>${sub(l)}</small>` : ""}${b ? `<span class="badge badge-accent cmp-best">${b}</span>` : ""}</div>`; }).join("")}</div></div>`).join("")}
       <p class="caption" style="margin-top:12px">‘최저·최대·최고’는 비교 중인 매물 안에서의 순위이며 좋고 나쁨을 뜻하지 않아요.</p>
     </div>`
   });

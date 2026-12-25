@@ -120,6 +120,12 @@ UI.miniGauge = function (score, label = "점") {
 };
 
 /* ---------- 바텀시트 ---------- */
+UI._sheets = new Set();
+/* 열린 시트를 모두 즉시 닫음 (브라우저 뒤로 · 해시 변경 · 보기 전환 · 768px 경계) */
+UI.closeSheets = function () {
+  UI._sheets.forEach(c => c(false));
+  $("#overlay-root").innerHTML = "";
+};
 UI.sheet = function ({ title, body, foot = "", label, onMount, cls = "" }) {
   const host = $("#overlay-root");
   const el = document.createElement("div");
@@ -133,12 +139,18 @@ UI.sheet = function ({ title, body, foot = "", label, onMount, cls = "" }) {
     </section>`;
   host.appendChild(el);
   const prevFocus = document.activeElement;
-  const close = () => {
+  let closed = false;
+  /* restoreFocus=false: 화면이 바뀌어 원래 버튼이 사라진 경우(뒤로 가기 · 보기 전환) */
+  const close = (restoreFocus = true) => {
+    if (closed) return;
+    closed = true;
+    UI._sheets.delete(close);
     el.classList.remove("is-open");
     document.removeEventListener("keydown", onKey);
     setTimeout(() => el.remove(), 300);
-    if (prevFocus && prevFocus.focus) prevFocus.focus({ preventScroll: true });
+    if (restoreFocus && prevFocus && prevFocus.focus && prevFocus.isConnected) prevFocus.focus({ preventScroll: true });
   };
+  UI._sheets.add(close);
   const onKey = e => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
   el.addEventListener("click", e => { if (e.target.closest("[data-close]")) close(); });

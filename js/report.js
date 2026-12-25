@@ -126,7 +126,7 @@ const ReportScreen = {
       </ul>
       <div class="dot-legend use-legend">${Object.keys(USE).map(k => useBadge(k)).join("")}<span>색 3단계 + 아이콘·채움으로 4단계를 구분해요</span></div>`,
     chapters: c => `<header class="rp-sec-head"><span class="section-eyebrow">FULL REPORT</span><h2>전체 리포트 10챕터</h2><p>필요한 챕터만 펼쳐 보세요</p></header>
-      <div class="chapters">${ReportScreen.chapters(c.R, c.axes, c.total, { mean: c.mean, officialPy: c.officialPy, directAvg: c.directAvg, py: c.py })}</div>
+      <div class="chapters">${ReportScreen.chapters(c.R, c.axes, c.total, { mean: c.mean, officialPy: c.officialPy, directAvg: c.directAvg, py: c.py, wide: !!c.wide })}</div>
       <div class="rp-actions-inline">
         <button class="btn btn-secondary btn-block" data-expand-all>${icon("chev-d", "ic-18")}<span>모든 챕터 펼치기</span></button>
       </div>`,
@@ -262,7 +262,7 @@ const ReportScreen = {
           </section>
 
           <section class="rp-sec" id="sec-chapters">
-            ${P.chapters(c)}
+            ${P.chapters({ ...c, wide: true })}
           </section>
 
           ${P.foot(c)}
@@ -281,8 +281,9 @@ const ReportScreen = {
   },
 
   chapters(R, axes, total, m) {
+    /* PC: 닫힌 챕터 오른쪽에 핵심 숫자 1개 (모바일 HTML 은 그대로) */
     const acc = (no, title, sub, body, open = false) => `<details class="acc" ${open ? "open" : ""} id="ch-${no}">
-      <summary><span class="acc-no num">${no}</span><span class="acc-text"><b>${title}</b><span>${sub}</span></span>${icon("chev-d", "chev")}</summary>
+      <summary><span class="acc-no num">${no}</span><span class="acc-text"><b>${title}</b><span>${sub}</span></span>${m.wide && keys[no] ? `<span class="acc-key">${keys[no]}</span>` : ""}${icon("chev-d", "chev")}</summary>
       <div class="acc-body">${body}</div></details>`;
     const sigItem = (tone, text) => `<li class="ck tone-${tone}"><span class="light sm">${icon(TONE.icon[tone], "ic-16")}</span><span>${text}</span></li>`;
 
@@ -303,6 +304,21 @@ const ReportScreen = {
     const directAvg = m.directAvg;
     const neutral = arr => `<ul class="dash-list">${arr.map(t => `<li>${t}</li>`).join("")}</ul>`;
     const items = Object.fromEntries(axes[0].items.map(i => [i.name, i]));
+    const near = R.facilities.filter(f => f.km !== null).sort((a, b) => a.km - b.km)[0];
+    const liens = R.registry.filter(r => !r.cancelled).length;
+    const kt = t => `<span class="acc-key-txt num">${t}</span>`;
+    const keys = {
+      "01": toneBadge(TONE.of(total), `${total}점 ${TONE.label[TONE.of(total)]}`, "num"),
+      "02": kt(`4축 ${axes.map(a => a.score).join(" · ")}`),
+      "03": kt(`${near.type} ${near.km}km`),
+      "04": kt(`추정 ${R.estPerPy.toFixed(1)}만원/평`),
+      "05": `<span class="badge tone-good num">${icon("arrow-up")}+${mg}%</span>`,
+      "06": liens ? toneBadge("risk", `주의 ${liens}`, "num") : toneBadge("good", "이상 없음"),
+      "07": useBadge(R.useOverall),
+      "08": kt(`순수익 ${fmt.man(net)}`),
+      "09": kt(`<b data-ck-key>0</b> / ${ckTotal} 확인`),
+      "10": kt(`출처 ${R.sources.length}종`)
+    };
 
     return [
       acc("01", "종합 요약", "AI 종합 평가 · 핵심 장점 · 확인할 점", `
@@ -492,6 +508,8 @@ const ReportScreen = {
     cks.forEach(c => c.addEventListener("change", () => {
       const n = cks.filter(x => x.checked).length;
       cc.textContent = n; cb.style.width = (n / cks.length * 100) + "%";
+      const ck = $("[data-ck-key]", view);
+      if (ck) ck.textContent = n;
     }));
     $("[data-consult]", view).addEventListener("click", () => UI.sheet({
       title: "전문가 상담 신청",

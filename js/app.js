@@ -26,6 +26,7 @@ const App = {
     const html = document.documentElement;
     html.classList.toggle("wide", w);
     html.classList.toggle("force-mobile", this.forceMobile && this.mq.matches);
+    html.classList.toggle("view-mobile", this.forceMobile); /* 폭과 상관없이 폰 프레임 요청 (501–767px 터치 기기용) */
     return changed;
   },
   /* 보기 전환 버튼: URL 의 ?view=mobile 을 넣고 빼서 새로고침해도 유지 */
@@ -36,9 +37,12 @@ const App = {
       if (this.forceMobile) u.searchParams.set("view", "mobile"); else u.searchParams.delete("view");
       history.replaceState(history.state, "", u.href);
     } catch (e) { /* file:// 등에서 막히면 URL 은 그대로 두고 화면만 전환 */ }
-    $("#overlay-root").innerHTML = "";
+    UI.closeSheets();
     this.applyMode();
     this.render();
+    /* 누른 버튼이 사라지므로 키보드 위치를 반대쪽 전환 버튼으로 옮김 (768px 미만이면 본문으로) */
+    const to = this.wide ? $(".topnav-mobile") : $(".view-switch");
+    if (to && to.getClientRects().length) to.focus(); else $("#view").focus({ preventScroll: true });
   },
 
   resolve() {
@@ -67,6 +71,12 @@ const App = {
     view.style.scrollBehavior = "";
     device.classList.toggle("no-tabbar", !!screen.sub);
     $$(".tabbar a, .topnav [data-tab]").forEach(a => { if (a.dataset.tab === screen.tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    /* 폰 프레임 보기 왼쪽 ‘화면 바로가기’: 지금 화면 표시 (상세·리포트는 번호와 상관없이 같은 항목) */
+    $$(".stage-info nav a").forEach(a => {
+      const href = a.getAttribute("href"), base = href.replace(/\/\d+$/, "");
+      const on = href === location.hash || (base !== href && (location.hash || "").replace(/\/\d+$/, "") === base) || (name === "home" && href === "#/home");
+      if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
     if (screen.mount) screen.mount(view, params);
     /* 하단 고정 CTA는 스크롤 컨테이너 밖(device)으로 옮겨 항상 고정 */
     $$(".device > .cta-bar").forEach(e => e.remove());
@@ -80,13 +90,17 @@ const App = {
   rerender(keep = false) { this.render(keep); },
 
   init() {
-    window.addEventListener("hashchange", () => { this.history++; this.render(); });
+    /* 브라우저 뒤로·앞으로·주소창 해시 변경: 열린 모달(문의·필터·상담)을 먼저 닫고 새 화면을 그림 */
+    window.addEventListener("hashchange", () => { this.history++; UI.closeSheets(); this.render(); });
+    /* 본문 바로가기: 해시를 바꾸지 않고(라우터가 홈으로 보내지 않도록) 본문에 포커스 */
+    const skip = $(".skip-link");
+    if (skip) skip.addEventListener("click", e => { e.preventDefault(); const v = $("#view"); v.focus({ preventScroll: true }); });
     /* 전역 리스너는 여기서 한 번만 등록 */
     document.addEventListener("saved:change", () => { if (this.current === "saved" || this.current === "me") this.render(true); });
     let rt;
     window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (this.current === "map" && !this.wide) this.render(true); }, 150); });
     /* 폭이 768px 경계를 넘으면 모바일 ↔ PC 레이아웃 전환 */
-    this.mq.addEventListener("change", () => { if (this.applyMode()) { $("#overlay-root").innerHTML = ""; this.render(); } });
+    this.mq.addEventListener("change", () => { if (this.applyMode()) { UI.closeSheets(); this.render(); } });
     $$("[data-view]").forEach(b => b.addEventListener("click", () => this.setView(b.dataset.view)));
     /* PC 상단 검색: 필터를 초기화한 뒤 검색어로 매물 목록 */
     const ts = $("[data-top-search]");
