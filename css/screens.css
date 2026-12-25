@@ -445,3 +445,7 @@
   .gauge-val { stroke-dashoffset: 0; }
   .view { scroll-behavior: auto; }
 }
+
+/* v1.2 대비 보정: 선택된 매물 행(연파랑 배경)의 지역 글자, 선택된 핀(파랑)의 보조 글자 → 4.5:1 이상 */
+.lrow.is-selected .lrow-addr { color: var(--c-text-2); }
+.pin.is-selected .pin-sub, .pin.is-hover .pin-sub { opacity: 1; }

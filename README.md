@@ -1,4 +1,4 @@
-# 땅앤땅 모바일 프로토타입 v1.1
+# 땅앤땅 프로토타입 v1.2 (모바일 + PC 반응형)
 
 러닝코리아 토지 플랫폼 **땅앤땅**의 모바일 UI/UX 개선안과 **AI 토지진단 리포트 모바일 시각화** 시제품입니다 (공모전 제출용, 모든 데이터는 가상).
 
@@ -6,8 +6,9 @@
 
 빌드 단계가 없습니다. `index.html`을 브라우저로 열면 됩니다. GitHub Pages에서도 그대로 동작합니다(해시 라우팅).
 
-- 휴대폰 또는 폭 500px 이하: 전체 화면
-- 데스크톱: 가운데 390×844 폰 프레임 + 왼쪽 화면 바로가기
+- 휴대폰 또는 폭 500px 이하: 모바일 전체 화면
+- 폭 768px 이상(태블릿·노트북·데스크톱): **PC 화면** — 상단 내비, 목록+지도, 2단 상세, 리포트 대시보드, 비교표
+- 폰 프레임 데모: PC 화면 오른쪽 위 ‘모바일 화면’ 버튼 또는 주소에 `?view=mobile` (예: `index.html?view=mobile#/report/1`). 390×844 폰 프레임 + 왼쪽 화면 바로가기로 바뀌고, ‘PC 화면으로 보기’로 돌아옵니다
 
 ## 화면
 
@@ -30,16 +31,18 @@ css/tokens.css      디자인 토큰 (색·글자·간격·모서리·그림자)
 css/base.css        리셋, 폰 프레임
 css/components.css  재사용 컴포넌트
 css/screens.css     화면별 스타일
+css/desktop.css     PC·태블릿 레이아웃 (html.wide 일 때만)
 js/data.js          가상 매물 + 샘플 리포트 데이터
 js/util.js          포맷, 100점 환산, 관심 저장(localStorage)
 js/components.js    매물 카드, 바텀시트, 토스트, 사진 일러스트
 js/charts.js        SVG 차트 (게이지, 레이더, 산점도, 선, 막대)
 js/screens.js       홈·목록·지도·상세·AI·관심·내 정보
 js/report.js        AI 리포트
-js/app.js           해시 라우터
+js/app.js           해시 라우터, 모바일/PC 모드 전환
 docs/design-guide.md  토큰·컴포넌트·색 규칙
 docs/changes.md       현재 문제 → 개선 대응표
 docs/screenshots/     390px 화면 캡처
+docs/screenshots/desktop/  PC(1440·1280)·태블릿(820) 화면 캡처
 ```
 
 외부 의존성은 Pretendard 웹폰트(CDN) 하나뿐입니다. 차트와 사진은 모두 코드(SVG)로 그렸습니다.

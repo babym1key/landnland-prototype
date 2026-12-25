@@ -6,7 +6,9 @@
    ========================================================= */
 const ReportScreen = {
   tab: "ai", sub: true,
-  render() {
+
+  /* 화면 공통 계산값 (모바일·PC가 같은 숫자를 씀) */
+  ctx() {
     const R = DATA.report;
     const total = Score.total(R), g = grade(total), gt = TONE.of(total);
     const axes = R.axes.map(a => ({ ...a, score: Score.axis(a), weight: Score.weight(R, a) }));
@@ -19,31 +21,27 @@ const ReportScreen = {
     const offGrowth = ((tr[tr.length - 1][1] / tr[0][1] - 1) * 100).toFixed(1);
     const cnt = { good: 0, fair: 0, risk: 0 };
     R.signals.forEach(s => cnt[s.tone]++);
-    const self = this;
+    return { R, total, g, gt, axes, py, mean, officialPy, directAvg, tr, offGrowth, cnt };
+  },
 
-    return `
-    ${UI.appbar({ title: "AI 토지진단 리포트", right: `<button class="icon-btn" data-toast="공유 링크를 복사했어요 (시제품)" aria-label="리포트 공유">${icon("share")}</button>` })}
-
-    <!-- ① 결론 먼저 -->
-    <section class="rp-hero">
-      <p class="rp-meta num">${icon("calendar", "ic-16")}${R.date} 분석 · ${R.id}</p>
+  /* ---------- 조각: 모바일 render() 와 PC renderWide() 가 같은 HTML 을 나눠 씀 ---------- */
+  p: {
+    meta: ({ R, py }) => `<p class="rp-meta num">${icon("calendar", "ic-16")}${R.date} 분석 · ${R.id}</p>
       <h1 class="rp-addr"><small>${R.sido}</small>${R.short}</h1>
       <div class="rp-tags">
         <span class="badge badge-navy">${R.jimok}</span>
         <span class="badge badge-navy num">${fmt.m2(R.areaM2)} (${fmt.n(py)}평)</span>
         <span class="badge badge-navy">${R.zone}</span>
-      </div>
-
-      <div class="rp-score">
+      </div>`,
+    score: ({ total, g, gt }) => `<div class="rp-score">
         ${Charts.gauge(total)}
         <div class="rp-grade">
           <span class="badge badge-lg tone-${gt}">${icon(TONE.icon[gt])}${g.name} 등급</span>
           <span class="rp-grade-range num">${g.min}~${g.max}점 구간</span>
         </div>
-        ${self.gradeScale(total)}
-      </div>
-
-      <p class="rp-conclusion">${R.conclusion}</p>
+        ${ReportScreen.gradeScale(total)}
+      </div>`,
+    conclusion: ({ R }) => `<p class="rp-conclusion">${R.conclusion}</p>
 
       <a class="rp-risk tone-risk" href="#sec-rights" data-jump="sec-rights">
         <span class="rp-risk-ic">${icon("alert")}</span>
@@ -53,26 +51,15 @@ const ReportScreen = {
           <span>${R.topRisk.desc}</span>
         </span>
         ${icon("chev-r", "ic-20")}
-      </a>
-    </section>
-
-    <nav class="rp-nav" aria-label="리포트 섹션">
-      <div class="chip-row">
-        ${[["sec-score", "4축 점수"], ["sec-price", "시세"], ["sec-rights", "권리"], ["sec-use", "활용"], ["sec-chapters", "10챕터"]]
-          .map(([id, t], i) => `<a class="chip ${i === 0 ? "is-active" : ""}" href="#${id}" data-jump="${id}">${t}</a>`).join("")}
-      </div>
-    </nav>
-
-    <!-- ② 4축 -->
-    <section class="rp-sec" id="sec-score">
-      <header class="rp-sec-head"><span class="section-eyebrow">SCORE</span><h2>4축 평가</h2><p>모든 점수는 100점 만점으로 환산했어요</p></header>
-      <div class="card card-pad">
+      </a>`,
+    scoreHead: () => `<header class="rp-sec-head"><span class="section-eyebrow">SCORE</span><h2>4축 평가</h2><p>모든 점수는 100점 만점으로 환산했어요</p></header>`,
+    radar: ({ axes }) => `<div class="card card-pad">
         ${Charts.radar(axes)}
         <div class="dot-legend" style="justify-content:center;margin-top:4px">
           <span class="tone-good"><i></i>좋음 65점 이상</span><span class="tone-fair"><i></i>보통 50~64점</span><span class="tone-risk"><i></i>주의 50점 미만</span>
         </div>
-      </div>
-      <div class="axis-list">
+      </div>`,
+    axisList: ({ axes }) => `<div class="axis-list">
         ${axes.map(a => { const t = TONE.of(a.score); return `
         <article class="axis-card card tone-${t}">
           <div class="axis-top">
@@ -84,19 +71,15 @@ const ReportScreen = {
           <p>${a.reason}</p>
           <span class="axis-weight num">종합 반영 비중 ${a.weight}%</span>
         </article>`; }).join("")}
-      </div>
-    </section>
-
-    <!-- ③ 시세 -->
-    <section class="rp-sec" id="sec-price">
-      <header class="rp-sec-head"><span class="section-eyebrow">PRICE</span><h2>시세는 적정한가요?</h2><p>인근 실거래 ${R.trades.length}건과 공시지가 기준</p></header>
-      <div class="price-trio">
+      </div>`,
+    priceHead: ({ R }) => `<header class="rp-sec-head"><span class="section-eyebrow">PRICE</span><h2>시세는 적정한가요?</h2><p>인근 실거래 ${R.trades.length}건과 공시지가 기준</p></header>`,
+    priceTrio: ({ R, directAvg, officialPy, mean }) => `<div class="price-trio">
         <div class="is-me"><span>이 토지 추정</span><b class="num">${R.estPerPy.toFixed(1)}<small>만원/평</small></b></div>
         <div><span>직거래 매물 평균</span><b class="num">${directAvg.toFixed(1)}<small>만원/평</small></b></div>
         <div><span>공시지가</span><b class="num">${(officialPy / 10000).toFixed(1)}<small>만원/평</small></b></div>
       </div>
-      <p class="caption" style="margin:-4px 0 12px">이 토지 추정 평당가는 인근 실거래 평균(${mean.toFixed(1)}만원/평)을 그대로 적용한 값이에요. 이 리포트에는 호가 데이터가 없어요.</p>
-      <div class="card card-pad">
+      <p class="caption" style="margin:-4px 0 12px">이 토지 추정 평당가는 인근 실거래 평균(${mean.toFixed(1)}만원/평)을 그대로 적용한 값이에요. 이 리포트에는 호가 데이터가 없어요.</p>`,
+    scatter: ({ R, py, mean }) => `<div class="card card-pad">
         <h3 class="card-title">${icon("scatter")}인근 실거래 분포</h3>
         <p class="card-sub">면적(평) 대비 평당가 · 점 하나가 거래 1건</p>
         <div style="margin-top:12px">${Charts.scatter({ trades: R.trades, me: { py, per: R.estPerPy }, mean })}</div>
@@ -107,8 +90,8 @@ const ReportScreen = {
         </div>
         <p class="insight">${icon("info", "ic-18")}<span>비교 거래 대부분이 <b>300평 이하 소형</b>이에요. 682평 규모에 평균 단가를 그대로 적용하면 추정치가 실제보다 높게 잡힐 수 있어요.</span></p>
         ${Charts.table(["면적(평)", "평당가(만원)"], R.trades.map(t => [t[0], t[1]]))}
-      </div>
-      <div class="card card-pad" style="margin-top:12px">
+      </div>`,
+    trend: ({ tr, offGrowth }, style = "margin-top:12px") => `<div class="card card-pad" style="${style}">
         <div class="card-title-row"><h3 class="card-title">${icon("trending")}개별공시지가 추이</h3><span class="badge tone-good num">${icon("arrow-up")}+${offGrowth}%</span></div>
         <p class="card-sub num">${tr[0][0]}→${tr[tr.length - 1][0]} · 원/㎡ · 세로축은 20,000원부터 시작</p>
         <div style="margin-top:12px">${Charts.line({
@@ -117,12 +100,8 @@ const ReportScreen = {
           aria: `개별공시지가 ${tr[0][0]}년 ${fmt.n(tr[0][1])}원에서 ${tr[tr.length - 1][0]}년 ${fmt.n(tr[tr.length - 1][1])}원으로 ${offGrowth}% 상승`
         })}</div>
         ${Charts.table(["연도", "공시지가(원/㎡)"], tr.map(t => [t[0], fmt.n(t[1])]))}
-      </div>
-    </section>
-
-    <!-- ④ 권리관계 신호등 -->
-    <section class="rp-sec" id="sec-rights">
-      <header class="rp-sec-head"><span class="section-eyebrow">RIGHTS</span><h2>권리관계 신호등</h2><p class="num">등기부등본 열람일 ${R.registryDate} 기준</p></header>
+      </div>`,
+    rights: ({ R, cnt }) => `<header class="rp-sec-head"><span class="section-eyebrow">RIGHTS</span><h2>권리관계 신호등</h2><p class="num">등기부등본 열람일 ${R.registryDate} 기준</p></header>
       <div class="card">
         <div class="signal-sum">
           ${["risk", "fair", "good"].filter(t => cnt[t]).map(t => `<span class="tone-${t}"><i>${icon(TONE.icon[t], "ic-16")}</i>${TONE.label[t]} <b class="num">${cnt[t]}</b></span>`).join("")}
@@ -134,12 +113,8 @@ const ReportScreen = {
             <span class="signal-state">${TONE.label[s.tone]}</span>
           </li>`).join("")}
         </ul>
-      </div>
-    </section>
-
-    <!-- ⑤ 활용 가능성 -->
-    <section class="rp-sec" id="sec-use">
-      <header class="rp-sec-head"><span class="section-eyebrow">LAND USE</span><h2>이 땅에 뭘 지을 수 있나요?</h2><p>용도지역(${R.zone}) · 지목(${R.jimok}) 기준</p></header>
+      </div>`,
+    use: ({ R }) => `<header class="rp-sec-head"><span class="section-eyebrow">LAND USE</span><h2>이 땅에 뭘 지을 수 있나요?</h2><p>용도지역(${R.zone}) · 지목(${R.jimok}) 기준</p></header>
       <div class="use-overall card card-pad tone-${USE[R.useOverall].tone}">
         <span class="use-overall-label">종합 판단</span>${useBadge(R.useOverall, "badge-lg")}
         <p>${R.useSummary}</p>
@@ -149,26 +124,150 @@ const ReportScreen = {
           ${useBadge(u.level)}
           <b>${u.name}</b><p>${u.desc}</p></li>`).join("")}
       </ul>
-      <div class="dot-legend use-legend">${Object.keys(USE).map(k => useBadge(k)).join("")}<span>색 3단계 + 아이콘·채움으로 4단계를 구분해요</span></div>
+      <div class="dot-legend use-legend">${Object.keys(USE).map(k => useBadge(k)).join("")}<span>색 3단계 + 아이콘·채움으로 4단계를 구분해요</span></div>`,
+    chapters: c => `<header class="rp-sec-head"><span class="section-eyebrow">FULL REPORT</span><h2>전체 리포트 10챕터</h2><p>필요한 챕터만 펼쳐 보세요</p></header>
+      <div class="chapters">${ReportScreen.chapters(c.R, c.axes, c.total, { mean: c.mean, officialPy: c.officialPy, directAvg: c.directAvg, py: c.py })}</div>
+      <div class="rp-actions-inline">
+        <button class="btn btn-secondary btn-block" data-expand-all>${icon("chev-d", "ic-18")}<span>모든 챕터 펼치기</span></button>
+      </div>`,
+    foot: ({ R }) => `<footer class="rp-foot">
+      <p class="rp-wm">${icon("sprout", "ic-16")}땅앤땅 AI · ${R.id}</p>
+      <p>본 리포트는 AI 분석과 공공데이터 기반 참고 자료이며 감정평가가 아닙니다. 최종 판단 전 전문가 상담을 권장합니다. © 2026 땅앤땅</p>
+    </footer>`
+  },
+
+  render() {
+    const c = this.ctx(), P = this.p;
+    return `
+    ${UI.appbar({ title: "AI 토지진단 리포트", right: `<button class="icon-btn" data-toast="공유 링크를 복사했어요 (시제품)" aria-label="리포트 공유">${icon("share")}</button>` })}
+
+    <!-- ① 결론 먼저 -->
+    <section class="rp-hero">
+      ${P.meta(c)}
+
+      ${P.score(c)}
+
+      ${P.conclusion(c)}
+    </section>
+
+    <nav class="rp-nav" aria-label="리포트 섹션">
+      <div class="chip-row">
+        ${[["sec-score", "4축 점수"], ["sec-price", "시세"], ["sec-rights", "권리"], ["sec-use", "활용"], ["sec-chapters", "10챕터"]]
+          .map(([id, t], i) => `<a class="chip ${i === 0 ? "is-active" : ""}" href="#${id}" data-jump="${id}">${t}</a>`).join("")}
+      </div>
+    </nav>
+
+    <!-- ② 4축 -->
+    <section class="rp-sec" id="sec-score">
+      ${P.scoreHead()}
+      ${P.radar(c)}
+      ${P.axisList(c)}
+    </section>
+
+    <!-- ③ 시세 -->
+    <section class="rp-sec" id="sec-price">
+      ${P.priceHead(c)}
+      ${P.priceTrio(c)}
+      ${P.scatter(c)}
+      ${P.trend(c)}
+    </section>
+
+    <!-- ④ 권리관계 신호등 -->
+    <section class="rp-sec" id="sec-rights">
+      ${P.rights(c)}
+    </section>
+
+    <!-- ⑤ 활용 가능성 -->
+    <section class="rp-sec" id="sec-use">
+      ${P.use(c)}
     </section>
 
     <!-- ⑥ 10개 챕터 -->
     <section class="rp-sec" id="sec-chapters">
-      <header class="rp-sec-head"><span class="section-eyebrow">FULL REPORT</span><h2>전체 리포트 10챕터</h2><p>필요한 챕터만 펼쳐 보세요</p></header>
-      <div class="chapters">${self.chapters(R, axes, total, { mean, officialPy, directAvg, py })}</div>
-      <div class="rp-actions-inline">
-        <button class="btn btn-secondary btn-block" data-expand-all>${icon("chev-d", "ic-18")}<span>모든 챕터 펼치기</span></button>
-      </div>
+      ${P.chapters(c)}
     </section>
 
-    <footer class="rp-foot">
-      <p class="rp-wm">${icon("sprout", "ic-16")}땅앤땅 AI · ${R.id}</p>
-      <p>본 리포트는 AI 분석과 공공데이터 기반 참고 자료이며 감정평가가 아닙니다. 최종 판단 전 전문가 상담을 권장합니다. © 2026 땅앤땅</p>
-    </footer>
+    ${P.foot(c)}
 
     <div class="cta-bar">
       <button class="btn btn-secondary btn-lg" data-toast="PDF 저장: 시제품에서는 실제 파일이 만들어지지 않아요">${icon("download", "ic-20")}PDF 저장</button>
       <button class="btn btn-primary btn-lg" data-consult>${icon("chat", "ic-20")}전문가 상담</button>
+    </div>`;
+  },
+
+  /* ---------- PC(768px 이상): 대시보드 = 요약 · 게이지 · 레이더 → 왼쪽 목차 + 본문 ---------- */
+  renderWide() {
+    const c = this.ctx(), P = this.p, R = c.R;
+    const secs = [["sec-score", "4축 점수", "target"], ["sec-price", "시세", "trending"], ["sec-rights", "권리관계", "shield"], ["sec-use", "활용 가능성", "home"], ["sec-chapters", "전체 10챕터", "file"]];
+    const chs = [["01", "종합 요약"], ["02", "점수 분석"], ["03", "입지·주변 환경"], ["04", "가격 수준"], ["05", "거래 동향"], ["06", "권리·공부 검증"], ["07", "활용 가능성"], ["08", "세금 시뮬레이션"], ["09", "현장 체크리스트"], ["10", "결론·면책"]];
+    return `<div class="dk-page dk-report">
+      <div class="dk-pagebar">
+        <button class="btn btn-ghost dk-back" data-back>${icon("chev-l", "ic-18")}뒤로</button>
+        <nav class="dk-crumb" aria-label="현재 위치"><a href="#/ai">AI 진단</a>${icon("chev-r", "ic-16")}<span aria-current="page">AI 토지진단 리포트 <span class="num">${R.id}</span></span></nav>
+        <div class="dk-pagebar-actions">
+          <button class="btn btn-secondary" data-toast="공유 링크를 복사했어요 (시제품)">${icon("share", "ic-18")}공유</button>
+          <button class="btn btn-secondary" data-toast="PDF 저장: 시제품에서는 실제 파일이 만들어지지 않아요">${icon("download", "ic-18")}PDF 저장</button>
+          <button class="btn btn-primary" data-consult>${icon("chat", "ic-18")}전문가 상담</button>
+        </div>
+      </div>
+
+      <section class="rp-dash" aria-label="리포트 요약">
+        <div class="card rp-dash-summary">
+          ${P.meta(c)}
+          ${P.conclusion(c)}
+        </div>
+        <div class="card rp-dash-gauge">
+          <h2 class="dk-card-h">${icon("target", "ic-20")}종합 점수</h2>
+          ${P.score(c)}
+        </div>
+        <div class="card rp-dash-radar">
+          <h2 class="dk-card-h">${icon("sparkle", "ic-20")}4축 평가</h2>
+          ${P.radar(c)}
+        </div>
+      </section>
+
+      <div class="rp-body">
+        <nav class="rp-side" aria-label="리포트 목차">
+          <p class="rp-side-title">목차</p>
+          <ul class="rp-side-secs">
+            ${secs.map(([id, t, ic], i) => `<li><a href="#${id}" data-jump="${id}" data-spy="${id}" class="${i === 0 ? "is-active" : ""}">${icon(ic, "ic-18")}${t}</a></li>`).join("")}
+          </ul>
+          <p class="rp-side-title">10챕터 바로가기</p>
+          <ol class="rp-side-chs">
+            ${chs.map(([no, t]) => `<li><a href="#ch-${no}" data-chapter="ch-${no}"><span class="num">${no}</span>${t}</a></li>`).join("")}
+          </ol>
+        </nav>
+
+        <div class="rp-main">
+          <section class="rp-sec" id="sec-score">
+            ${P.scoreHead()}
+            ${P.axisList(c)}
+          </section>
+
+          <section class="rp-sec" id="sec-price">
+            ${P.priceHead(c)}
+            ${P.priceTrio(c)}
+            <div class="dk-2col">
+              ${P.scatter(c)}
+              ${P.trend(c, "")}
+            </div>
+          </section>
+
+          <section class="rp-sec" id="sec-rights">
+            ${P.rights(c)}
+          </section>
+
+          <section class="rp-sec" id="sec-use">
+            ${P.use(c)}
+          </section>
+
+          <section class="rp-sec" id="sec-chapters">
+            ${P.chapters(c)}
+          </section>
+
+          ${P.foot(c)}
+        </div>
+      </div>
     </div>`;
   },
 
@@ -347,28 +446,36 @@ const ReportScreen = {
   },
 
   mount(view) {
-    const nav = $(".rp-nav", view);
+    /* 모바일: 상단 칩 내비(.rp-nav) / PC: 왼쪽 목차(.rp-side) */
+    const wide = !!$(".rp-side", view);
+    const nav = $(".rp-nav, .rp-side", view);
+    /* PC 는 왼쪽 목차라 24px, 태블릿처럼 목차가 위에 붙는 폭이면 그 높이만큼 */
+    const offset = () => !wide ? 108 : nav.offsetHeight < 120 ? nav.offsetHeight + 16 : 24;
     const jump = id => {
       const t = $("#" + id, view);
       if (!t) return;
-      const top = t.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop - 108;
+      const top = t.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop - offset();
       view.scrollTo({ top, behavior: "smooth" });
     };
     view.addEventListener("click", e => {
+      const ch = e.target.closest("[data-chapter]");
+      if (ch) { e.preventDefault(); const d = $("#" + ch.dataset.chapter, view); d.open = true; jump(ch.dataset.chapter); $("summary", d).focus({ preventScroll: true }); return; }
       const a = e.target.closest("[data-jump]");
       if (!a) return;
       e.preventDefault();
       jump(a.dataset.jump);
     });
-    /* 스크롤 위치에 따라 섹션 칩 활성화 */
+    /* 스크롤 위치에 따라 섹션 칩(목차) 활성화 */
     const secs = ["sec-score", "sec-price", "sec-rights", "sec-use", "sec-chapters"].map(id => $("#" + id, view));
-    const chips = $$(".chip", nav);
+    const chips = wide ? $$("[data-spy]", nav) : $$(".chip", nav);
     view.addEventListener("scroll", () => {
-      const vt = view.getBoundingClientRect().top + 130;
+      const vt = view.getBoundingClientRect().top + (wide ? 160 : 130);
       let idx = 0;
       secs.forEach((s, i) => { if (s.getBoundingClientRect().top <= vt) idx = i; });
-      chips.forEach((c, i) => c.classList.toggle("is-active", i === idx));
-      nav.classList.toggle("is-stuck", nav.getBoundingClientRect().top - view.getBoundingClientRect().top <= 57);
+      /* 맨 아래까지 내리면 마지막 섹션 */
+      if (wide && view.scrollTop + view.clientHeight >= view.scrollHeight - 4) idx = secs.length - 1;
+      chips.forEach((c, i) => { c.classList.toggle("is-active", i === idx); if (wide) { if (i === idx) c.setAttribute("aria-current", "true"); else c.removeAttribute("aria-current"); } });
+      if (!wide) nav.classList.toggle("is-stuck", nav.getBoundingClientRect().top - view.getBoundingClientRect().top <= 57);
     }, { passive: true });
     /* 모든 챕터 펼치기 */
     const ex = $("[data-expand-all]", view);
