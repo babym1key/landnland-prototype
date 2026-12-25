@@ -1,0 +1,395 @@
+/* =========================================================
+   4-b. AI 토지진단 리포트 (모바일판)
+   구조: 결론 먼저(주소·점수·한 줄 결론·가장 중요한 주의 1개)
+         → 4축 → 시세 → 권리 신호등 → 활용 가능성 → 10개 챕터(아코디언)
+   척도: 모든 점수는 100점 하나로 통일 (원본 가중점수/원점수 비노출)
+   ========================================================= */
+const ReportScreen = {
+  tab: "ai", sub: true,
+  render() {
+    const R = DATA.report;
+    const total = Score.total(R), g = grade(total), gt = TONE.of(total);
+    const axes = R.axes.map(a => ({ ...a, score: Score.axis(a), weight: Score.weight(R, a) }));
+    const py = fmt.py(R.areaM2);
+    const mean = R.trades.reduce((s, t) => s + t[1], 0) / R.trades.length;
+    const officialPy = Math.round(R.official * 3.3058);
+    const listing = byId(R.listingId);
+    const askPy = fmt.perPy(listing);
+    const tr = R.officialTrend;
+    const offGrowth = ((tr[tr.length - 1][1] / tr[0][1] - 1) * 100).toFixed(1);
+    const cnt = { good: 0, fair: 0, risk: 0 };
+    R.signals.forEach(s => cnt[s.tone]++);
+    const self = this;
+
+    return `
+    ${UI.appbar({ title: "AI 토지진단 리포트", right: `<button class="icon-btn" data-toast="공유 링크를 복사했어요 (시제품)" aria-label="리포트 공유">${icon("share")}</button>` })}
+
+    <!-- ① 결론 먼저 -->
+    <section class="rp-hero">
+      <p class="rp-meta num">${icon("calendar", "ic-16")}${R.date} 분석 · ${R.id}</p>
+      <h1 class="rp-addr"><small>${R.sido}</small>${R.short}</h1>
+      <div class="rp-tags">
+        <span class="badge badge-navy">${R.jimok}</span>
+        <span class="badge badge-navy num">${fmt.m2(R.areaM2)} (${fmt.n(py)}평)</span>
+        <span class="badge badge-navy">${R.zone}</span>
+      </div>
+
+      <div class="rp-score">
+        ${Charts.gauge(total)}
+        <div class="rp-grade">
+          <span class="badge badge-lg tone-${gt}">${icon(TONE.icon[gt])}${g.name} 등급</span>
+          <span class="rp-grade-range num">${g.min}~${g.max}점 구간</span>
+        </div>
+        ${self.gradeScale(total)}
+      </div>
+
+      <p class="rp-conclusion">${R.conclusion}</p>
+
+      <a class="rp-risk tone-risk" href="#sec-rights" data-jump="sec-rights">
+        <span class="rp-risk-ic">${icon("alert")}</span>
+        <span class="rp-risk-text">
+          <span class="rp-risk-eyebrow">가장 먼저 확인할 것</span>
+          <b>${R.topRisk.title}</b>
+          <span>${R.topRisk.desc}</span>
+        </span>
+        ${icon("chev-r", "ic-20")}
+      </a>
+    </section>
+
+    <nav class="rp-nav" aria-label="리포트 섹션">
+      <div class="chip-row">
+        ${[["sec-score", "4축 점수"], ["sec-price", "시세"], ["sec-rights", "권리"], ["sec-use", "활용"], ["sec-chapters", "10챕터"]]
+          .map(([id, t], i) => `<a class="chip ${i === 0 ? "is-active" : ""}" href="#${id}" data-jump="${id}">${t}</a>`).join("")}
+      </div>
+    </nav>
+
+    <!-- ② 4축 -->
+    <section class="rp-sec" id="sec-score">
+      <header class="rp-sec-head"><span class="section-eyebrow">SCORE</span><h2>4축 평가</h2><p>모든 점수는 100점 만점으로 환산했어요</p></header>
+      <div class="card card-pad">
+        ${Charts.radar(axes)}
+        <div class="dot-legend" style="justify-content:center;margin-top:4px">
+          <span class="tone-good"><i></i>좋음 65점 이상</span><span class="tone-fair"><i></i>보통 50~64점</span><span class="tone-risk"><i></i>주의 50점 미만</span>
+        </div>
+      </div>
+      <div class="axis-list">
+        ${axes.map(a => { const t = TONE.of(a.score); return `
+        <article class="axis-card card tone-${t}">
+          <div class="axis-top">
+            <h3>${a.name}</h3>
+            <span class="badge tone-${t}">${icon(TONE.icon[t])}${TONE.label[t]}</span>
+            <b class="axis-score num">${a.score}<small>점</small></b>
+          </div>
+          <div class="axis-bar" role="img" aria-label="${a.name} ${a.score}점"><i style="width:${a.score}%"></i><span class="mark" style="left:50%"></span><span class="mark" style="left:65%"></span></div>
+          <p>${a.reason}</p>
+          <span class="axis-weight num">종합 반영 비중 ${a.weight}%</span>
+        </article>`; }).join("")}
+      </div>
+    </section>
+
+    <!-- ③ 시세 -->
+    <section class="rp-sec" id="sec-price">
+      <header class="rp-sec-head"><span class="section-eyebrow">PRICE</span><h2>시세는 적정한가요?</h2><p>인근 실거래 ${R.trades.length}건과 공시지가 기준</p></header>
+      <div class="price-trio">
+        <div class="is-me"><span>이 매물 호가</span><b class="num">${askPy.toFixed(1)}<small>만원/평</small></b></div>
+        <div><span>인근 실거래 평균</span><b class="num">${mean.toFixed(1)}<small>만원/평</small></b></div>
+        <div><span>공시지가</span><b class="num">${(officialPy / 10000).toFixed(1)}<small>만원/평</small></b></div>
+      </div>
+      <div class="card card-pad">
+        <h3 class="card-title">${icon("scatter")}인근 실거래 분포</h3>
+        <p class="card-sub">면적(평) 대비 평당가 · 점 하나가 거래 1건</p>
+        <div style="margin-top:12px">${Charts.scatter({ trades: R.trades, me: { py, per: R.estPerPy }, mean })}</div>
+        <div class="dot-legend" style="margin-top:8px">
+          <span><i style="background:var(--navy-600);opacity:.55"></i>인근 실거래</span>
+          <span><i style="background:var(--accent-600)"></i>이 토지 (추정)</span>
+          <span><i style="background:none;border-top:1.5px dashed var(--gray-600);border-radius:0;height:0;width:14px"></i>인근 평균</span>
+        </div>
+        <p class="insight">${icon("info", "ic-18")}<span>비교 거래 대부분이 <b>300평 이하 소형</b>이에요. 682평 규모에 평균 단가를 그대로 적용하면 추정치가 실제보다 높게 잡힐 수 있어요.</span></p>
+        ${Charts.table(["면적(평)", "평당가(만원)"], R.trades.map(t => [t[0], t[1]]))}
+      </div>
+      <div class="card card-pad" style="margin-top:12px">
+        <div class="card-title-row"><h3 class="card-title">${icon("trending")}개별공시지가 추이</h3><span class="badge tone-good num">${icon("arrow-up")}+${offGrowth}%</span></div>
+        <p class="card-sub num">${tr[0][0]}→${tr[tr.length - 1][0]} · 원/㎡</p>
+        <div style="margin-top:12px">${Charts.line({
+          labels: tr.map(t => `${t[0]}`), values: tr.map(t => t[1]),
+          yTicks: [20500, 21000, 21500, 22000, 22500, 23000], fmtY: v => fmt.n(v), fmtTip: v => `${fmt.n(v)}원`,
+          aria: `개별공시지가 ${tr[0][0]}년 ${fmt.n(tr[0][1])}원에서 ${tr[tr.length - 1][0]}년 ${fmt.n(tr[tr.length - 1][1])}원으로 ${offGrowth}% 상승`
+        })}</div>
+        ${Charts.table(["연도", "공시지가(원/㎡)"], tr.map(t => [t[0], fmt.n(t[1])]))}
+      </div>
+    </section>
+
+    <!-- ④ 권리관계 신호등 -->
+    <section class="rp-sec" id="sec-rights">
+      <header class="rp-sec-head"><span class="section-eyebrow">RIGHTS</span><h2>권리관계 신호등</h2><p class="num">등기부등본 열람일 ${R.registryDate} 기준</p></header>
+      <div class="card">
+        <div class="signal-sum">
+          <span class="tone-risk"><i>${icon("alert", "ic-16")}</i>주의 <b class="num">${cnt.risk}</b></span>
+          <span class="tone-fair"><i>${icon("minus-circle", "ic-16")}</i>확인 <b class="num">${cnt.fair}</b></span>
+          <span class="tone-good"><i>${icon("check", "ic-16")}</i>양호 <b class="num">${cnt.good}</b></span>
+        </div>
+        <ul class="signals">
+          ${R.signals.map(s => `<li class="signal tone-${s.tone}">
+            <span class="light" aria-hidden="true">${icon(TONE.icon[s.tone], "ic-18")}</span>
+            <div><b>${s.title}</b><p>${s.value}</p>${s.action ? `<p class="signal-action">${icon("arrow-r", "ic-16")}${s.action}</p>` : ""}</div>
+            <span class="signal-state">${s.tone === "risk" ? "주의" : s.tone === "fair" ? "확인" : "양호"}</span>
+          </li>`).join("")}
+        </ul>
+      </div>
+    </section>
+
+    <!-- ⑤ 활용 가능성 -->
+    <section class="rp-sec" id="sec-use">
+      <header class="rp-sec-head"><span class="section-eyebrow">LAND USE</span><h2>이 땅에 뭘 지을 수 있나요?</h2><p>용도지역(${R.zone}) · 지목(${R.jimok}) 기준</p></header>
+      <div class="use-overall card card-pad tone-${TONE.use[R.useOverall]}">
+        <span class="badge badge-lg solid tone-${TONE.use[R.useOverall]}">${icon(TONE.icon[TONE.use[R.useOverall]])}종합 ${R.useOverall}</span>
+        <p>${R.useSummary}</p>
+      </div>
+      <ul class="use-grid">
+        ${R.uses.map(u => { const t = TONE.use[u.level]; return `<li class="use-item tone-${t}">
+          <span class="badge ${u.level === "어려움" || u.level === "가능" ? "solid" : ""} tone-${t}">${icon(TONE.icon[t])}${u.level}</span>
+          <b>${u.name}</b><p>${u.desc}</p></li>`; }).join("")}
+      </ul>
+    </section>
+
+    <!-- ⑥ 10개 챕터 -->
+    <section class="rp-sec" id="sec-chapters">
+      <header class="rp-sec-head"><span class="section-eyebrow">FULL REPORT</span><h2>전체 리포트 10챕터</h2><p>필요한 챕터만 펼쳐 보세요</p></header>
+      <div class="chapters">${self.chapters(R, axes, total, { mean, officialPy, askPy, py })}</div>
+      <div class="rp-actions-inline">
+        <button class="btn btn-secondary btn-block" data-expand-all>${icon("chev-d", "ic-18")}<span>모든 챕터 펼치기</span></button>
+      </div>
+    </section>
+
+    <footer class="rp-foot">
+      <p class="rp-wm">${icon("sprout", "ic-16")}땅앤땅 AI · ${R.id}</p>
+      <p>본 리포트는 AI 분석과 공공데이터 기반 참고 자료이며 감정평가가 아닙니다. 최종 판단 전 전문가 상담을 권장합니다. © 2026 땅앤땅</p>
+    </footer>
+
+    <div class="cta-bar">
+      <button class="btn btn-secondary btn-lg" data-toast="PDF 저장: 시제품에서는 실제 파일이 만들어지지 않아요">${icon("download", "ic-20")}PDF 저장</button>
+      <button class="btn btn-primary btn-lg" data-consult>${icon("chat", "ic-20")}전문가 상담</button>
+    </div>`;
+  },
+
+  /* 등급 구간 막대: 5등급, 색은 3단계 의미만 */
+  gradeScale(score) {
+    const G = [...DATA.report.grades].reverse(); /* 0→100 */
+    return `<div class="grade-scale" aria-hidden="true">
+      <div class="grade-bar">${G.map(g => `<span class="tone-${TONE.of(g.min)} ${score >= g.min && score <= g.max ? "is-on" : ""}" style="flex:${g.max - g.min + 1}">${g.name}</span>`).join("")}
+      <i class="grade-marker" style="left:${score}%"></i></div>
+    </div>`;
+  },
+
+  chapters(R, axes, total, m) {
+    const acc = (no, title, sub, body, open = false) => `<details class="acc" ${open ? "open" : ""} id="ch-${no}">
+      <summary><span class="acc-no num">${no}</span><span class="acc-text"><b>${title}</b><span>${sub}</span></span>${icon("chev-d", "chev")}</summary>
+      <div class="acc-body">${body}</div></details>`;
+    const sigItem = (tone, text) => `<li class="ck tone-${tone}"><span class="light sm">${icon(TONE.icon[tone], "ic-16")}</span><span>${text}</span></li>`;
+
+    /* 세금 계산 (샘플 리포트 산식 재현) */
+    const est = Math.round(m.py * R.estPerPy);               /* 추정 매매가(만원) */
+    const acq = [["취득세", .04], ["농어촌특별세", .002], ["지방교육세", .004]].map(([n, r]) => [n, r, Math.round(est * r)]);
+    const acqSum = acq.reduce((s, a) => s + a[2], 0);
+    const holdYear = 7, hold = holdYear * 5;
+    const sell = Math.round(est * 1.1);
+    const gain = sell - est - acqSum;
+    const cgt = Math.round(gain * .16);
+    const invest = est + acqSum + hold;
+    const net = sell - invest - cgt;
+    const eok = v => `${(v / 10000).toFixed(2)}억원`;
+
+    const ckTotal = R.checklist.reduce((s, g) => s + g.items.length, 0);
+    const mon = R.monthly, mg = ((mon.values[mon.values.length - 1] / mon.values[0] - 1) * 100).toFixed(1);
+    const direct = R.nearby.map(n => n.price / n.py);
+    const directAvg = direct.reduce((s, v) => s + v, 0) / direct.length;
+
+    return [
+      acc("01", "종합 요약", "AI 종합 평가 · 핵심 장점 · 체크 필요사항", `
+        <div class="quote">${R.summary}</div>
+        <div><h4 class="h4">핵심 장점</h4><ul class="ck-list">${R.strengths.map(s => sigItem("good", s)).join("")}</ul></div>
+        <div><h4 class="h4">체크 필요사항</h4><ul class="ck-list">${R.checks.map(c => sigItem(c.tone, c.t)).join("")}</ul></div>`),
+
+      acc("02", "점수 분석", "반영 비중 · 세부 평가 항목 · 등급 기준", `
+        <div><h4 class="h4">축별 반영 비중</h4>
+          <p class="caption" style="margin-bottom:8px">토지 특성에 따라 기본 비중을 조정했어요. 종합 ${total}점 = 4축 점수 × 반영 비중의 합</p>
+          <table class="tbl"><thead><tr><th scope="col">축</th><th scope="col">점수</th><th scope="col">기본</th><th scope="col">최종 비중</th></tr></thead>
+          <tbody>${axes.map(a => { const d = Math.round((a.weight - a.base) * 10) / 10; return `<tr><td>${a.name}</td><td class="num">${a.score}점</td><td class="num">${a.base}%</td><td class="num"><b>${a.weight}%</b> <span class="delta ${d > 0 ? "up" : "down"}">${d > 0 ? "▲" : "▼"}${Math.abs(d)}</span></td></tr>`; }).join("")}</tbody></table>
+          <p class="quote sm">${R.weightNote}</p>
+          <div class="tag-wrap">${R.factors.map(f => `<span class="badge ${f.k ? "badge-navy" : "badge-outline"}">${f.t}</span>`).join("")}</div>
+        </div>
+        <div><h4 class="h4">세부 평가 항목</h4>
+          ${axes.map(a => `<div class="sub-axis"><p class="sub-axis-name">${a.name} <span class="num">${a.score}점</span></p>
+            <ul class="ck-list">${a.items.map(it => { const t = TONE.ofRatio(it.r / it.m); return `<li class="ck tone-${t}"><span class="light sm">${icon(TONE.icon[t], "ic-16")}</span><span><b>${it.name}</b> <span class="muted">${it.value}</span></span><span class="ck-state">${TONE.label[t]}</span></li>`; }).join("")}</ul></div>`).join("")}
+        </div>
+        <div><h4 class="h4">등급 기준 (100점)</h4>
+          <ul class="grade-list">${R.grades.map(g => `<li class="tone-${TONE.of(g.min)} ${total >= g.min && total <= g.max ? "is-on" : ""}"><span class="badge tone-${TONE.of(g.min)}">${g.name}</span><span class="num">${g.min === 0 ? "35점 미만" : `${g.min}~${g.max}점`}</span><p>${g.mean}</p></li>`).join("")}</ul>
+        </div>`),
+
+      acc("03", "입지·주변 환경", "위치 · 필지 기본 정보 · 인근 시설 · 인근 직거래", `
+        <div class="loc-map">${this.locMap()}<span class="loc-coord num">위도 ${R.lat}, 경도 ${R.lng}</span></div>
+        <p class="caption">${icon("info", "ic-16")}필지 경계(점선)는 시제품용 예시입니다. 실제 서비스에서는 연속지적도 경계를 표시합니다.</p>
+        <dl class="kv">
+          <div class="kv-row"><dt>PNU</dt><dd class="num">${R.pnu}</dd></div>
+          <div class="kv-row"><dt>소재지</dt><dd>${R.addr}</dd></div>
+          <div class="kv-row"><dt>지목 · 면적</dt><dd class="num">${R.jimok} · ${fmt.m2(R.areaM2)} <small>${fmt.n(m.py)}평</small></dd></div>
+          <div class="kv-row"><dt>용도지역</dt><dd>${R.zone}</dd></div>
+          <div class="kv-row"><dt>토지이용상황</dt><dd>${R.landUse}</dd></div>
+          <div class="kv-row"><dt>지형·도로접면</dt><dd>${R.terrain}</dd></div>
+          <div class="kv-row"><dt>개별공시지가</dt><dd class="num">${fmt.n(R.official)}원/㎡ <small>${R.officialYear}년 기준</small></dd></div>
+        </dl>
+        <div><h4 class="h4">인근 주요 시설 <span class="caption">매물 위치 기준 최단 거리</span></h4>
+          <ul class="fac-list">${R.facilities.map(f => { const t = f.km === null ? "risk" : f.km <= 3 ? "good" : f.km <= 10 ? "fair" : "risk"; return `<li>
+            <span class="fac-ic">${icon(f.icon, "ic-20")}</span><span class="fac-name"><b>${f.type}</b><small>${f.name}</small></span>
+            <span class="fac-km num">${f.km === null ? "없음" : `${f.km}km`}</span><span class="badge tone-${t}">${TONE.label[t]}</span></li>`; }).join("")}</ul>
+          <p class="caption" style="margin-top:6px">거리 기준: 3km 이내 좋음 · 10km 이내 보통 · 그 이상 주의</p>
+        </div>
+        <div><h4 class="h4">인근 직거래 매물</h4>
+          <ul class="near-list">${R.nearby.map(n => `<li><div><b>${n.title}</b><small class="num">${n.sub} · ${fmt.n(n.py)}평</small></div><span class="num">${fmt.man(n.price)}</span></li>`).join("")}</ul>
+        </div>`),
+
+      acc("04", "시세 분석 ① 가격 수준", "평당가 비교 · 공시지가", `
+        <div><h4 class="h4">평당가 비교 <span class="caption">원/평</span></h4>
+          ${Charts.hbar([
+            { label: "공시지가 평당", value: m.officialPy, text: fmt.won(m.officialPy) },
+            { label: "직거래 매물 평균", value: Math.round(directAvg * 10000), text: fmt.won(Math.round(directAvg * 10000)) },
+            { label: "인근 실거래 평균", value: Math.round(m.mean * 10000), text: fmt.won(Math.round(m.mean * 10000)) },
+            { label: "이 매물 호가", value: Math.round(m.askPy * 10000), text: fmt.won(Math.round(m.askPy * 10000)), hl: true }
+          ], 320000)}
+          <p class="caption" style="margin-top:8px">호가 평당가는 소수 첫째 자리(천원 단위)에서 반올림했어요. 실거래 평균과 공시지가 차이는 <b class="num">${fmt.won(Math.round(m.mean * 10000) - m.officialPy)}</b>입니다.</p>
+        </div>`),
+
+      acc("05", "시세 분석 ② 거래 동향", "지역 평당가 월별 추이", `
+        <div><div class="card-title-row"><h4 class="h4" style="margin:0">지역 평당가 월별 추이</h4><span class="badge tone-good num">${icon("arrow-up")}+${mg}%</span></div>
+          <p class="caption num">${mon.labels[0]}→${mon.labels[mon.labels.length - 1]} · 거래가 없던 달(25.03, 25.06)은 제외</p>
+          <div style="margin-top:8px">${Charts.line({
+            labels: mon.labels, values: mon.values, yTicks: [26, 27, 28, 29, 30, 31, 32], fmtY: v => `${v}만`, fmtTip: v => `${v}만원`,
+            labelEvery: 4, aria: `지역 평당가 ${mon.labels[0]} ${mon.values[0]}만원에서 ${mon.labels[mon.labels.length - 1]} ${mon.values[mon.values.length - 1]}만원으로 ${mg}% 상승`
+          })}</div>
+          ${Charts.table(["월", "평당가(만원)"], mon.labels.map((l, i) => [l, mon.values[i]]))}
+        </div>
+        <a class="text-link accent" href="#sec-price" data-jump="sec-price">인근 실거래 산점도 보기${icon("chev-r")}</a>`),
+
+      acc("06", "권리·공부 검증", "등기부 · 토지대장 대조 · 건축물", `
+        <div class="quote">${R.rightsNote}</div>
+        <div><h4 class="h4">을구 — 소유권 외 권리 <span class="badge tone-risk">${icon("alert")}확인 필요</span></h4>
+          <ul class="reg-list">${R.registry.map(r => `<li class="${r.cancelled ? "is-cancelled" : ""}">
+            <div class="reg-top"><span class="num">순위 ${r.rank}</span><b>${r.purpose}</b>${r.cancelled ? `<span class="badge tone-good">${icon("check")}말소</span>` : `<span class="badge solid tone-risk">${icon("alert")}유효</span>`}</div>
+            <dl><div><dt>권리자</dt><dd>${r.holder}</dd></div><div><dt>채권최고액</dt><dd class="num">${fmt.man(r.amount)}</dd></div><div><dt>접수일</dt><dd class="num">${r.date}</dd></div></dl>
+          </li>`).join("")}</ul>
+          <div class="tag-wrap" style="margin-top:8px"><span class="badge badge-accent">소유자 ${R.owner.count}명</span><span class="badge">${R.owner.name} · ${R.owner.type}</span><span class="badge">압류·가압류·가처분 없음</span></div>
+        </div>
+        <div><h4 class="h4">공부 대조 (토지·임야대장) <span class="badge tone-good">${icon("check")}일치</span></h4>
+          <table class="tbl"><thead><tr><th scope="col">항목</th><th scope="col">대장</th><th scope="col">조회 데이터</th><th scope="col">판정</th></tr></thead>
+          <tbody><tr><td>지목</td><td>임야</td><td>임야</td><td><span class="ok">${icon("check", "ic-16")}일치</span></td></tr>
+          <tr><td>면적</td><td class="num">2,256㎡</td><td class="num">2,256㎡</td><td><span class="ok">${icon("check", "ic-16")}일치</span></td></tr></tbody></table>
+          <p class="caption num" style="margin-top:6px">현재 소유 ${R.owner.name} · ${R.owner.since} 소유권이전(${R.owner.cause}) · 소유 변동 ${R.owner.changes}건</p>
+        </div>
+        <div><h4 class="h4">토지 표시 변동 이력</h4>
+          <ol class="timeline">${R.landHistory.map(h => `<li><span class="num">${h.date}</span><b class="num">임야 · ${fmt.m2(h.area)}</b><p>${h.note}</p></li>`).join("")}</ol>
+        </div>
+        <div><h4 class="h4">건축물 현황 <span class="badge">건물 없음</span></h4><p class="body-s">건축물대장이 확인되지 않습니다 — 지상 건물이 등재되지 않은 토지(나대지)로 추정됩니다.</p></div>`),
+
+      acc("07", "활용 가능성", "필수 인허가 · 주의사항", `
+        <div><h4 class="h4">필수 인허가·요건</h4><ol class="num-list">${R.permits.map(p => `<li>${p}</li>`).join("")}</ol></div>
+        <div><h4 class="h4">주의사항</h4><ul class="ck-list">${R.useCautions.map(c => sigItem("fair", c)).join("")}</ul></div>
+        <a class="text-link accent" href="#sec-use" data-jump="sec-use">용도별 가능 여부 보기${icon("chev-r")}</a>`),
+
+      acc("08", "세금 시뮬레이션", "취득·보유·양도 5년 추정", `
+        <div class="tax-hero"><span>추정 매매가 · 인근 실거래 평균 평당가 기준</span><b class="num">${eok(est)}</b><small class="num">${fmt.m2(R.areaM2)} (${fmt.n(m.py)}평) × ${R.estPerPy}만원</small></div>
+        <div class="tax-steps">
+          <div class="tax-step"><p class="tax-step-title"><span class="num">1</span>매수 시 · 취득 비용</p><b class="num">${fmt.man(acqSum)}</b>
+            <dl>${acq.map(a => `<div><dt>${a[0]} <span class="num">${+(a[1] * 100).toFixed(1)}%</span></dt><dd class="num">${fmt.man(a[2])}</dd></div>`).join("")}</dl></div>
+          <div class="tax-step"><p class="tax-step-title"><span class="num">2</span>5년 보유 · 누적</p><b class="num">${fmt.man(hold)}</b>
+            <dl><div><dt>재산세 (연간)</dt><dd class="num">${fmt.man(holdYear)}</dd></div><div><dt>종부세 (연간)</dt><dd class="num">0원</dd></div><div><dt>공시지가 합산</dt><dd class="num">${fmt.man(Math.round(R.official * R.areaM2 / 10000))}</dd></div></dl></div>
+          <div class="tax-step"><p class="tax-step-title"><span class="num">3</span>5년 후 매도 · 양도세</p><b class="num">${fmt.man(cgt)}</b>
+            <dl><div><dt>추정 매도가 <span class="num">+10%</span></dt><dd class="num">${eok(sell)}</dd></div><div><dt>양도차익</dt><dd class="num">${fmt.man(gain)}</dd></div><div><dt>적용세율</dt><dd class="num">16%</dd></div></dl></div>
+        </div>
+        <dl class="kv tax-sum">
+          <div class="kv-row"><dt>총 투입 비용</dt><dd class="num">${eok(invest)}<small>매매가 + 취득비용 + 보유세</small></dd></div>
+          <div class="kv-row"><dt>추정 매도가</dt><dd class="num">${eok(sell)}</dd></div>
+          <div class="kv-row"><dt>양도세</dt><dd class="num">${fmt.man(cgt)}</dd></div>
+          <div class="kv-row total"><dt>5년 순수익 (추정)</dt><dd class="num">${fmt.man(net)}</dd></div>
+        </dl>
+        <p class="caption">비사업용 토지로 가정해 양도세에 10%p 가산을 적용했어요(사업용 인정 시 기본세율). 실제 세금은 다른 부동산 합산·감면 조건에 따라 달라집니다.</p>`),
+
+      acc("09", "현장 확인 체크리스트", `서류로 알기 어려운 ${ckTotal}개 항목`, `
+        <div class="ck-progress"><div><b class="num" data-ck-count>0</b><span class="num"> / ${ckTotal} 확인</span></div><div class="ck-bar"><i data-ck-bar style="width:0%"></i></div></div>
+        ${R.checklist.map((g, gi) => `<fieldset class="ck-group"><legend>${g.group} <span class="num">${g.items.length}</span></legend>
+          ${g.items.map(([t, req], i) => `<label class="ck-row"><input type="checkbox" data-ck><span class="box" aria-hidden="true">${icon("check", "ic-16")}</span><span>${t}${req ? ` <span class="req">필수</span>` : ""}</span></label>`).join("")}
+        </fieldset>`).join("")}
+        <div><h4 class="h4">방문 전 준비물</h4><div class="tag-wrap">${R.prepare.map(p => `<span class="badge badge-outline">${p}</span>`).join("")}</div></div>`),
+
+      acc("10", "결론 및 면책사항", "AI 매수 검토 가이드 · 반드시 확인 · 데이터 출처", `
+        <div class="final">
+          <p>“${R.conclusion}”</p>
+          <span class="badge badge-lg tone-${TONE.of(total)}">${icon(TONE.icon[TONE.of(total)])}종합 ${total}점 · ${grade(total).name}</span>
+        </div>
+        <div><h4 class="h4">AI 매수 검토 가이드</h4><div class="quote">${R.guide}</div></div>
+        <div><h4 class="h4">투자 결정 전 반드시 확인</h4><ul class="ck-list">${R.mustCheck.map(c => sigItem("fair", c)).join("")}</ul></div>
+        <div><h4 class="h4">면책사항</h4><ul class="dash-list">${R.disclaimer.map(d => `<li>${d}</li>`).join("")}</ul></div>
+        <div><h4 class="h4">사용 데이터 출처</h4><div class="tag-wrap">${R.sources.map(s => `<span class="badge badge-outline">${icon("check")}${s}</span>`).join("")}</div></div>`)
+    ].join("");
+  },
+
+  locMap() {
+    return `<svg viewBox="0 0 350 200" preserveAspectRatio="xMidYMid slice" role="img" aria-label="대상지 위치 지도 (예시)">
+      <rect width="350" height="200" fill="#E8EEDF"/>
+      <g fill="#D3E2C6"><path d="M0 0 H350 V40 C280 60 220 30 160 50 C100 70 50 40 0 60 Z"/><path d="M0 150 C60 130 120 170 200 150 C260 135 310 160 350 150 V200 H0 Z"/></g>
+      <path d="M0 18 C60 10 100 30 150 22" stroke="#BFD9EE" stroke-width="14" fill="none"/>
+      <path d="M290 0 C280 60 300 120 286 200" stroke="#fff" stroke-width="7" fill="none"/>
+      <path d="M286 120 C230 118 200 140 150 150" stroke="#fff" stroke-width="4" fill="none"/>
+      <path d="M140 82 L204 70 L222 112 L194 140 L132 126 Z" fill="var(--accent-600)" fill-opacity=".14" stroke="var(--accent-600)" stroke-width="2" stroke-dasharray="6 4"/>
+      <circle cx="176" cy="104" r="7" fill="var(--accent-600)" stroke="#fff" stroke-width="3"/>
+      <g font-size="10" fill="#687282" font-family="Pretendard Variable, sans-serif"><text x="300" y="40">시골나그네</text><text x="20" y="190">청일면</text></g>
+    </svg>`;
+  },
+
+  mount(view) {
+    const nav = $(".rp-nav", view);
+    const jump = id => {
+      const t = $("#" + id, view);
+      if (!t) return;
+      const top = t.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop - 108;
+      view.scrollTo({ top, behavior: "smooth" });
+    };
+    view.addEventListener("click", e => {
+      const a = e.target.closest("[data-jump]");
+      if (!a) return;
+      e.preventDefault();
+      jump(a.dataset.jump);
+    });
+    /* 스크롤 위치에 따라 섹션 칩 활성화 */
+    const secs = ["sec-score", "sec-price", "sec-rights", "sec-use", "sec-chapters"].map(id => $("#" + id, view));
+    const chips = $$(".chip", nav);
+    view.addEventListener("scroll", () => {
+      const vt = view.getBoundingClientRect().top + 130;
+      let idx = 0;
+      secs.forEach((s, i) => { if (s.getBoundingClientRect().top <= vt) idx = i; });
+      chips.forEach((c, i) => c.classList.toggle("is-active", i === idx));
+      nav.classList.toggle("is-stuck", nav.getBoundingClientRect().top - view.getBoundingClientRect().top <= 57);
+    }, { passive: true });
+    /* 모든 챕터 펼치기 */
+    const ex = $("[data-expand-all]", view);
+    ex.addEventListener("click", () => {
+      const all = $$(".chapters .acc", view), open = all.every(d => d.open);
+      all.forEach(d => d.open = !open);
+      $("span", ex).textContent = open ? "모든 챕터 펼치기" : "모든 챕터 접기";
+    });
+    /* 체크리스트 진행률 */
+    const cks = $$("[data-ck]", view), cc = $("[data-ck-count]", view), cb = $("[data-ck-bar]", view);
+    cks.forEach(c => c.addEventListener("change", () => {
+      const n = cks.filter(x => x.checked).length;
+      cc.textContent = n; cb.style.width = (n / cks.length * 100) + "%";
+    }));
+    $("[data-consult]", view).addEventListener("click", () => UI.sheet({
+      title: "전문가 상담 신청",
+      body: `<p class="muted" style="margin-bottom:16px">이 리포트를 바탕으로 상담할 분야를 골라 주세요.</p>
+        <div class="radio-list" role="radiogroup" aria-label="상담 분야">
+          ${["근저당 말소 · 계약 (법무사)", "산지전용 · 인허가 (토목설계)", "세금 (세무사)", "시세 · 매수가 협상 (공인중개사)"].map((t, i) => `<button role="radio" aria-checked="${i === 0}">${t}${icon("check")}</button>`).join("")}
+        </div>`,
+      foot: `<button class="btn btn-primary btn-lg btn-block" data-close data-toast="상담 신청이 접수됐어요 (시제품)">상담 신청하기</button>`,
+      onMount(el) { el.addEventListener("click", e => { const b = e.target.closest("[role=radio]"); if (b) $$("[role=radio]", el).forEach(x => x.setAttribute("aria-checked", x === b)); }); }
+    }));
+  }
+};

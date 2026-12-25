@@ -1,0 +1,112 @@
+/* =========================================================
+   땅앤땅 모바일 디자인 토큰 (Design Tokens)
+   - 브랜드: Navy(신뢰·전문성) + Blue accent(행동 유도)
+   - 상태색: Good / Fair / Risk 은 브랜드색과 완전히 분리
+   자세한 규칙: docs/design-guide.md
+   ========================================================= */
+:root {
+  /* ---------- Brand: Navy ---------- */
+  --navy-900: #0E1A30;
+  --navy-800: #16233F;   /* brand primary */
+  --navy-700: #26375C;
+  --navy-600: #3A4C74;
+  --navy-100: #E3E8F2;
+  --navy-50:  #F1F4F9;
+
+  /* ---------- Brand: Accent (Blue) ---------- */
+  --accent-700: #1F45C4;
+  --accent-600: #2F5BEA; /* CTA, 선택, 링크, '이 토지' 하이라이트 */
+  --accent-500: #4C74F0;
+  --accent-100: #DDE6FF;
+  --accent-50:  #EEF3FF;
+
+  /* ---------- Neutral ---------- */
+  --gray-900: #141A24;
+  --gray-800: #252D3A;
+  --gray-700: #3B4452;
+  --gray-600: #545E6E;   /* 보조 텍스트 (7:1) */
+  --gray-500: #687282;   /* 캡션 최소값 (4.8:1) */
+  --gray-400: #9AA2AF;   /* 장식/비활성 전용, 본문 금지 */
+  --gray-300: #C9CED6;
+  --gray-200: #E4E7EC;
+  --gray-150: #EDEFF3;
+  --gray-100: #F3F5F8;
+  --gray-50:  #F8F9FB;
+  --white:    #FFFFFF;
+
+  /* ---------- Status (의미 전용, 브랜드와 분리) ---------- */
+  --good:      #147A3A;  /* 좋음 / 가능 / 양호 */
+  --good-bg:   #EAF6EE;
+  --good-line: #BFE3CB;
+  --fair:      #B45309;  /* 보통 / 조건부 / 확인 */
+  --fair-bg:   #FFF4E2;
+  --fair-line: #F3D3A0;
+  --risk:      #C62828;  /* 주의 / 어려움 */
+  --risk-bg:   #FDEDED;
+  --risk-line: #F4C3C3;
+
+  /* ---------- Semantic aliases ---------- */
+  --c-bg:        var(--gray-50);
+  --c-surface:   var(--white);
+  --c-sunken:    var(--gray-100);
+  --c-text:      var(--gray-900);
+  --c-text-2:    var(--gray-600);
+  --c-text-3:    var(--gray-500);
+  --c-border:    var(--gray-200);
+  --c-divider:   var(--gray-150);
+  --c-brand:     var(--navy-800);
+  --c-accent:    var(--accent-600);
+  --c-focus:     var(--accent-500);
+
+  /* ---------- Typography ---------- */
+  --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --t-caption: 12px;   /* lh 16 */
+  --t-label:   13px;   /* lh 18 */
+  --t-body-s:  14px;   /* lh 20 */
+  --t-body:    15px;   /* lh 22 */
+  --t-title-s: 16px;   /* lh 22 */
+  --t-title:   18px;   /* lh 26 */
+  --t-h3:      20px;   /* lh 28 */
+  --t-h2:      24px;   /* lh 32 */
+  --t-h1:      28px;   /* lh 36 */
+  --t-display: 48px;   /* 점수 숫자 */
+  --fw-regular: 400;
+  --fw-medium:  500;
+  --fw-semi:    600;
+  --fw-bold:    700;
+  --fw-heavy:   800;
+
+  /* ---------- Spacing (4pt grid) ---------- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --gutter: 20px;
+
+  /* ---------- Radius ---------- */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-pill: 999px;
+
+  /* ---------- Elevation ---------- */
+  --sh-1: 0 1px 2px rgba(16, 24, 40, .05), 0 1px 3px rgba(16, 24, 40, .06);
+  --sh-2: 0 4px 14px rgba(16, 24, 40, .08);
+  --sh-3: 0 12px 32px rgba(16, 24, 40, .16);
+  --sh-sheet: 0 -6px 28px rgba(16, 24, 40, .14);
+
+  /* ---------- Layout ---------- */
+  --tabbar-h: 64px;
+  --appbar-h: 56px;
+  --cta-h: 84px;
+  --touch: 44px;       /* 최소 터치 영역 */
+
+  /* ---------- Motion ---------- */
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --dur: 220ms;
+}
