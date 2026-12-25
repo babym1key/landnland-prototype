@@ -14,7 +14,7 @@ window.DATA = (function () {
       jimok: "임야", zone: "농림지역", areaM2: 2256, price: 20500,
       official: 22750, landUse: "자연림", terrain: "완경사 · 부정형 · 세로(불)",
       status: "거래가능", updated: "2026.12.20", views: 1284, ai: 63,
-      photo: "forest", seed: 3, pin: { x: 61, y: 33 },
+      photo: "forest", seed: 3, pin: { x: 58, y: 37 },
       parcels: [{ no: "산 374", jimok: "임야", areaM2: 2256, zone: "농림지역", official: 22750, note: "2008년 산 374-1번과 합병" }],
       desc: "청일면 ○○리 완경사 임야입니다. 준보전산지로 산림보호구역에 해당하지 않으며, 마을 진입로에서 약 300m 거리입니다. 농업용 시설·농가주택 용도로 상담 문의가 많습니다."
     },
@@ -78,7 +78,7 @@ window.DATA = (function () {
       jimok: "임야", zone: "계획관리지역", areaM2: 4958, price: 33000,
       official: 41800, landUse: "자연림", terrain: "완경사 · 부정형 · 세로(가)",
       status: "거래가능", updated: "2026.11.28", views: 1022, ai: 69,
-      photo: "forest", seed: 2, pin: { x: 80, y: 30 },
+      photo: "forest", seed: 2, pin: { x: 85, y: 29 },
       parcels: [
         { no: "산 120", jimok: "임야", areaM2: 3967, zone: "계획관리지역", official: 41800 },
         { no: "산 120-4", jimok: "임야", areaM2: 991, zone: "계획관리지역", official: 39600 }
@@ -177,7 +177,7 @@ window.DATA = (function () {
     strengths: ["환경·안전 100점 — 보호구역·재해 위험 없음", "공부 대조 일치 — 지목·면적 서류 간 불일치 없음", "인근 실거래 20건 확보 — 시세 판단 근거 충분"],
     checks: [
       { tone: "risk", t: "등기부: 근저당권 1건 (채권최고액 6,000만원) — 잔금 시 말소 조건 확인" },
-      { tone: "risk", t: "입지 43점 — 병원·마트·지하철 원거리, 세부 항목 확인" },
+      { tone: "risk", t: "입지 43점 — 병원·지하철 원거리, 세부 항목 확인" },
       { tone: "fair", t: "농림지역 + 임야 — 활용 제약 큼, 산지전용 등 사전 검토 필수" }
     ],
     grades: [
@@ -188,11 +188,11 @@ window.DATA = (function () {
       { name: "신중 검토", min: 0, max: 34, mean: "중대한 결격 요소 — 매수 주의" }
     ],
     facilities: [
-      { icon: "school", type: "학교", km: 2.1, name: "청일초등학교" },
-      { icon: "hospital", type: "병원", km: 14.2, name: "횡성의료원" },
-      { icon: "train", type: "지하철역", km: null, name: "10km 내 없음" },
-      { icon: "cart", type: "대형마트", km: 8.4, name: "횡성농협 하나로마트" },
-      { icon: "store", type: "편의점", km: 1.9, name: "CU 청일점" }
+      { icon: "school", type: "학교", km: 2.1, name: "청일초등학교", item: "학교 접근성" },
+      { icon: "hospital", type: "병원", km: 14.2, name: "횡성의료원", item: "병원 접근성" },
+      { icon: "train", type: "지하철역", km: null, name: "10km 내 없음", item: "지하철역 접근성" },
+      { icon: "cart", type: "대형마트", km: 8.4, name: "횡성농협 하나로마트", item: "대형마트 접근성" },
+      { icon: "store", type: "편의점", km: 1.9, name: "CU 청일점", item: "편의점 접근성" }
     ],
     nearby: [
       { title: "청일면 완경사 임야 급매", sub: "횡성군 청일면 · 임야", py: 751, price: 16500 },

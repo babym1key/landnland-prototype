@@ -40,11 +40,20 @@ const TONE = {
   of: s => (s >= 65 ? "good" : s >= 50 ? "fair" : "risk"),
   label: { good: "좋음", fair: "보통", risk: "주의" },
   icon: { good: "check", fair: "minus-circle", risk: "alert" },
-  /* 세부 항목: 비율로 판정 */
-  ofRatio: r => (r >= 0.7 ? "good" : r >= 0.4 ? "fair" : "risk"),
-  /* 활용 가능성 단계 */
-  use: { "가능": "good", "조건부": "fair", "제한적": "fair", "어려움": "risk" }
+  /* 세부 항목도 같은 규칙: 원점수를 100점으로 환산한 뒤 65/50 기준 */
+  ofItem: it => TONE.of(Math.round(it.r / it.m * 100))
 };
+/* 활용 가능성 4단계: 색(3단) + 아이콘 + 채움 여부로 구분 */
+const USE = {
+  "가능":   { tone: "good", icon: "check",        solid: true },
+  "조건부": { tone: "fair", icon: "minus-circle", solid: false },
+  "제한적": { tone: "risk", icon: "alert",        solid: false },
+  "어려움": { tone: "risk", icon: "x-circle",     solid: true }
+};
+function useBadge(level, extra = "") {
+  const u = USE[level];
+  return `<span class="badge tone-${u.tone} ${u.solid ? "solid" : ""} ${extra}">${icon(u.icon)}${esc(level)}</span>`;
+}
 function grade(score) {
   return DATA.report.grades.find(g => score >= g.min);
 }
@@ -75,6 +84,8 @@ const Store = {
       return Array.isArray(v) ? v : [1, 2, 6];
     } catch (e) { return [1, 2, 6]; }
   },
+  inquiries() { try { return Number(localStorage.getItem("ll_inq_v1")) || 0; } catch (e) { return 0; } },
+  addInquiry() { try { localStorage.setItem("ll_inq_v1", this.inquiries() + 1); } catch (e) {} },
   set(v) { try { localStorage.setItem(this.key, JSON.stringify(v)); } catch (e) {} },
   has(id) { return this.get().includes(id); },
   toggle(id) {

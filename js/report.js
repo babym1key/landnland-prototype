@@ -13,8 +13,8 @@ const ReportScreen = {
     const py = fmt.py(R.areaM2);
     const mean = R.trades.reduce((s, t) => s + t[1], 0) / R.trades.length;
     const officialPy = Math.round(R.official * 3.3058);
-    const listing = byId(R.listingId);
-    const askPy = fmt.perPy(listing);
+    const direct = R.nearby.map(n => n.price / n.py);
+    const directAvg = direct.reduce((s, v) => s + v, 0) / direct.length; /* 인근 직거래 매물 평균 평당가(만원) */
     const tr = R.officialTrend;
     const offGrowth = ((tr[tr.length - 1][1] / tr[0][1] - 1) * 100).toFixed(1);
     const cnt = { good: 0, fair: 0, risk: 0 };
@@ -91,10 +91,11 @@ const ReportScreen = {
     <section class="rp-sec" id="sec-price">
       <header class="rp-sec-head"><span class="section-eyebrow">PRICE</span><h2>시세는 적정한가요?</h2><p>인근 실거래 ${R.trades.length}건과 공시지가 기준</p></header>
       <div class="price-trio">
-        <div class="is-me"><span>이 매물 호가</span><b class="num">${askPy.toFixed(1)}<small>만원/평</small></b></div>
-        <div><span>인근 실거래 평균</span><b class="num">${mean.toFixed(1)}<small>만원/평</small></b></div>
+        <div class="is-me"><span>이 토지 추정</span><b class="num">${R.estPerPy.toFixed(1)}<small>만원/평</small></b></div>
+        <div><span>직거래 매물 평균</span><b class="num">${directAvg.toFixed(1)}<small>만원/평</small></b></div>
         <div><span>공시지가</span><b class="num">${(officialPy / 10000).toFixed(1)}<small>만원/평</small></b></div>
       </div>
+      <p class="caption" style="margin:-4px 0 12px">이 토지 추정 평당가는 인근 실거래 평균(${mean.toFixed(1)}만원/평)을 그대로 적용한 값이에요. 이 리포트에는 호가 데이터가 없어요.</p>
       <div class="card card-pad">
         <h3 class="card-title">${icon("scatter")}인근 실거래 분포</h3>
         <p class="card-sub">면적(평) 대비 평당가 · 점 하나가 거래 1건</p>
@@ -109,10 +110,10 @@ const ReportScreen = {
       </div>
       <div class="card card-pad" style="margin-top:12px">
         <div class="card-title-row"><h3 class="card-title">${icon("trending")}개별공시지가 추이</h3><span class="badge tone-good num">${icon("arrow-up")}+${offGrowth}%</span></div>
-        <p class="card-sub num">${tr[0][0]}→${tr[tr.length - 1][0]} · 원/㎡</p>
+        <p class="card-sub num">${tr[0][0]}→${tr[tr.length - 1][0]} · 원/㎡ · 세로축은 20,000원부터 시작</p>
         <div style="margin-top:12px">${Charts.line({
           labels: tr.map(t => `${t[0]}`), values: tr.map(t => t[1]),
-          yTicks: [20500, 21000, 21500, 22000, 22500, 23000], fmtY: v => fmt.n(v), fmtTip: v => `${fmt.n(v)}원`,
+          yTicks: [20000, 20500, 21000, 21500, 22000, 22500, 23000], fmtY: v => fmt.n(v), fmtTip: v => `${fmt.n(v)}원`,
           aria: `개별공시지가 ${tr[0][0]}년 ${fmt.n(tr[0][1])}원에서 ${tr[tr.length - 1][0]}년 ${fmt.n(tr[tr.length - 1][1])}원으로 ${offGrowth}% 상승`
         })}</div>
         ${Charts.table(["연도", "공시지가(원/㎡)"], tr.map(t => [t[0], fmt.n(t[1])]))}
@@ -124,15 +125,13 @@ const ReportScreen = {
       <header class="rp-sec-head"><span class="section-eyebrow">RIGHTS</span><h2>권리관계 신호등</h2><p class="num">등기부등본 열람일 ${R.registryDate} 기준</p></header>
       <div class="card">
         <div class="signal-sum">
-          <span class="tone-risk"><i>${icon("alert", "ic-16")}</i>주의 <b class="num">${cnt.risk}</b></span>
-          <span class="tone-fair"><i>${icon("minus-circle", "ic-16")}</i>확인 <b class="num">${cnt.fair}</b></span>
-          <span class="tone-good"><i>${icon("check", "ic-16")}</i>양호 <b class="num">${cnt.good}</b></span>
+          ${["risk", "fair", "good"].filter(t => cnt[t]).map(t => `<span class="tone-${t}"><i>${icon(TONE.icon[t], "ic-16")}</i>${TONE.label[t]} <b class="num">${cnt[t]}</b></span>`).join("")}
         </div>
         <ul class="signals">
           ${R.signals.map(s => `<li class="signal tone-${s.tone}">
             <span class="light" aria-hidden="true">${icon(TONE.icon[s.tone], "ic-18")}</span>
             <div><b>${s.title}</b><p>${s.value}</p>${s.action ? `<p class="signal-action">${icon("arrow-r", "ic-16")}${s.action}</p>` : ""}</div>
-            <span class="signal-state">${s.tone === "risk" ? "주의" : s.tone === "fair" ? "확인" : "양호"}</span>
+            <span class="signal-state">${TONE.label[s.tone]}</span>
           </li>`).join("")}
         </ul>
       </div>
@@ -141,21 +140,22 @@ const ReportScreen = {
     <!-- ⑤ 활용 가능성 -->
     <section class="rp-sec" id="sec-use">
       <header class="rp-sec-head"><span class="section-eyebrow">LAND USE</span><h2>이 땅에 뭘 지을 수 있나요?</h2><p>용도지역(${R.zone}) · 지목(${R.jimok}) 기준</p></header>
-      <div class="use-overall card card-pad tone-${TONE.use[R.useOverall]}">
-        <span class="badge badge-lg solid tone-${TONE.use[R.useOverall]}">${icon(TONE.icon[TONE.use[R.useOverall]])}종합 ${R.useOverall}</span>
+      <div class="use-overall card card-pad tone-${USE[R.useOverall].tone}">
+        <span class="use-overall-label">종합 판단</span>${useBadge(R.useOverall, "badge-lg")}
         <p>${R.useSummary}</p>
       </div>
       <ul class="use-grid">
-        ${R.uses.map(u => { const t = TONE.use[u.level]; return `<li class="use-item tone-${t}">
-          <span class="badge ${u.level === "어려움" || u.level === "가능" ? "solid" : ""} tone-${t}">${icon(TONE.icon[t])}${u.level}</span>
-          <b>${u.name}</b><p>${u.desc}</p></li>`; }).join("")}
+        ${R.uses.map(u => `<li class="use-item tone-${USE[u.level].tone}">
+          ${useBadge(u.level)}
+          <b>${u.name}</b><p>${u.desc}</p></li>`).join("")}
       </ul>
+      <div class="dot-legend use-legend">${Object.keys(USE).map(k => useBadge(k)).join("")}<span>색 3단계 + 아이콘·채움으로 4단계를 구분해요</span></div>
     </section>
 
     <!-- ⑥ 10개 챕터 -->
     <section class="rp-sec" id="sec-chapters">
       <header class="rp-sec-head"><span class="section-eyebrow">FULL REPORT</span><h2>전체 리포트 10챕터</h2><p>필요한 챕터만 펼쳐 보세요</p></header>
-      <div class="chapters">${self.chapters(R, axes, total, { mean, officialPy, askPy, py })}</div>
+      <div class="chapters">${self.chapters(R, axes, total, { mean, officialPy, directAvg, py })}</div>
       <div class="rp-actions-inline">
         <button class="btn btn-secondary btn-block" data-expand-all>${icon("chev-d", "ic-18")}<span>모든 챕터 펼치기</span></button>
       </div>
@@ -201,18 +201,19 @@ const ReportScreen = {
 
     const ckTotal = R.checklist.reduce((s, g) => s + g.items.length, 0);
     const mon = R.monthly, mg = ((mon.values[mon.values.length - 1] / mon.values[0] - 1) * 100).toFixed(1);
-    const direct = R.nearby.map(n => n.price / n.py);
-    const directAvg = direct.reduce((s, v) => s + v, 0) / direct.length;
+    const directAvg = m.directAvg;
+    const neutral = arr => `<ul class="dash-list">${arr.map(t => `<li>${t}</li>`).join("")}</ul>`;
+    const items = Object.fromEntries(axes[0].items.map(i => [i.name, i]));
 
     return [
-      acc("01", "종합 요약", "AI 종합 평가 · 핵심 장점 · 체크 필요사항", `
+      acc("01", "종합 요약", "AI 종합 평가 · 핵심 장점 · 확인할 점", `
         <div class="quote">${R.summary}</div>
         <div><h4 class="h4">핵심 장점</h4><ul class="ck-list">${R.strengths.map(s => sigItem("good", s)).join("")}</ul></div>
-        <div><h4 class="h4">체크 필요사항</h4><ul class="ck-list">${R.checks.map(c => sigItem(c.tone, c.t)).join("")}</ul></div>`),
+        <div><h4 class="h4">확인할 점</h4><ul class="ck-list">${R.checks.map(c => sigItem(c.tone, c.t)).join("")}</ul></div>`),
 
       acc("02", "점수 분석", "반영 비중 · 세부 평가 항목 · 등급 기준", `
         <div><h4 class="h4">축별 반영 비중</h4>
-          <p class="caption" style="margin-bottom:8px">토지 특성에 따라 기본 비중을 조정했어요. 종합 ${total}점 = 4축 점수 × 반영 비중의 합</p>
+          <p class="caption" style="margin-bottom:8px">세부 항목의 좋음·보통·주의는 4축과 같은 규칙(100점 환산 후 65점·50점 기준)으로 판정해요. 토지 특성에 따라 기본 비중을 조정했어요. 종합 ${total}점 = 4축 점수 × 반영 비중의 합</p>
           <table class="tbl"><thead><tr><th scope="col">축</th><th scope="col">점수</th><th scope="col">기본</th><th scope="col">최종 비중</th></tr></thead>
           <tbody>${axes.map(a => { const d = Math.round((a.weight - a.base) * 10) / 10; return `<tr><td>${a.name}</td><td class="num">${a.score}점</td><td class="num">${a.base}%</td><td class="num"><b>${a.weight}%</b> <span class="delta ${d > 0 ? "up" : "down"}">${d > 0 ? "▲" : "▼"}${Math.abs(d)}</span></td></tr>`; }).join("")}</tbody></table>
           <p class="quote sm">${R.weightNote}</p>
@@ -220,7 +221,7 @@ const ReportScreen = {
         </div>
         <div><h4 class="h4">세부 평가 항목</h4>
           ${axes.map(a => `<div class="sub-axis"><p class="sub-axis-name">${a.name} <span class="num">${a.score}점</span></p>
-            <ul class="ck-list">${a.items.map(it => { const t = TONE.ofRatio(it.r / it.m); return `<li class="ck tone-${t}"><span class="light sm">${icon(TONE.icon[t], "ic-16")}</span><span><b>${it.name}</b> <span class="muted">${it.value}</span></span><span class="ck-state">${TONE.label[t]}</span></li>`; }).join("")}</ul></div>`).join("")}
+            <ul class="ck-list">${a.items.map(it => { const t = TONE.ofItem(it); return `<li class="ck tone-${t}"><span class="light sm">${icon(TONE.icon[t], "ic-16")}</span><span><b>${it.name}</b> <span class="muted">${it.value}</span></span><span class="ck-state">${TONE.label[t]}</span></li>`; }).join("")}</ul></div>`).join("")}
         </div>
         <div><h4 class="h4">등급 기준 (100점)</h4>
           <ul class="grade-list">${R.grades.map(g => `<li class="tone-${TONE.of(g.min)} ${total >= g.min && total <= g.max ? "is-on" : ""}"><span class="badge tone-${TONE.of(g.min)}">${g.name}</span><span class="num">${g.min === 0 ? "35점 미만" : `${g.min}~${g.max}점`}</span><p>${g.mean}</p></li>`).join("")}</ul>
@@ -239,10 +240,10 @@ const ReportScreen = {
           <div class="kv-row"><dt>개별공시지가</dt><dd class="num">${fmt.n(R.official)}원/㎡ <small>${R.officialYear}년 기준</small></dd></div>
         </dl>
         <div><h4 class="h4">인근 주요 시설 <span class="caption">매물 위치 기준 최단 거리</span></h4>
-          <ul class="fac-list">${R.facilities.map(f => { const t = f.km === null ? "risk" : f.km <= 3 ? "good" : f.km <= 10 ? "fair" : "risk"; return `<li>
+          <ul class="fac-list">${R.facilities.map(f => { const t = TONE.ofItem(items[f.item]); return `<li>
             <span class="fac-ic">${icon(f.icon, "ic-20")}</span><span class="fac-name"><b>${f.type}</b><small>${f.name}</small></span>
             <span class="fac-km num">${f.km === null ? "없음" : `${f.km}km`}</span><span class="badge tone-${t}">${TONE.label[t]}</span></li>`; }).join("")}</ul>
-          <p class="caption" style="margin-top:6px">거리 기준: 3km 이내 좋음 · 10km 이내 보통 · 그 이상 주의</p>
+          <p class="caption" style="margin-top:6px">상태는 02 챕터 입지 세부 항목과 같은 판정이에요.</p>
         </div>
         <div><h4 class="h4">인근 직거래 매물</h4>
           <ul class="near-list">${R.nearby.map(n => `<li><div><b>${n.title}</b><small class="num">${n.sub} · ${fmt.n(n.py)}평</small></div><span class="num">${fmt.man(n.price)}</span></li>`).join("")}</ul>
@@ -254,16 +255,16 @@ const ReportScreen = {
             { label: "공시지가 평당", value: m.officialPy, text: fmt.won(m.officialPy) },
             { label: "직거래 매물 평균", value: Math.round(directAvg * 10000), text: fmt.won(Math.round(directAvg * 10000)) },
             { label: "인근 실거래 평균", value: Math.round(m.mean * 10000), text: fmt.won(Math.round(m.mean * 10000)) },
-            { label: "이 매물 호가", value: Math.round(m.askPy * 10000), text: fmt.won(Math.round(m.askPy * 10000)), hl: true }
+            { label: "이 토지 추정 (실거래 평균 적용)", value: R.estPerPy * 10000, text: fmt.won(R.estPerPy * 10000), hl: true }
           ], 320000)}
-          <p class="caption" style="margin-top:8px">호가 평당가는 소수 첫째 자리(천원 단위)에서 반올림했어요. 실거래 평균과 공시지가 차이는 <b class="num">${fmt.won(Math.round(m.mean * 10000) - m.officialPy)}</b>입니다.</p>
+          <p class="caption" style="margin-top:8px">직거래 매물 평균은 인근 직거래 3건의 평당가 평균이에요. 호가 데이터는 없어서 비교에서 뺐어요. 실거래 평균과 공시지가 차이는 <b class="num">${fmt.won(Math.round(m.mean * 10000) - m.officialPy)}</b>입니다.</p>
         </div>`),
 
       acc("05", "시세 분석 ② 거래 동향", "지역 평당가 월별 추이", `
         <div><div class="card-title-row"><h4 class="h4" style="margin:0">지역 평당가 월별 추이</h4><span class="badge tone-good num">${icon("arrow-up")}+${mg}%</span></div>
-          <p class="caption num">${mon.labels[0]}→${mon.labels[mon.labels.length - 1]} · 거래가 없던 달(25.03, 25.06)은 제외</p>
+          <p class="caption num">${mon.labels[0]}→${mon.labels[mon.labels.length - 1]} · 거래가 없던 달(25.03, 25.06)은 제외 · 세로축은 24만원부터</p>
           <div style="margin-top:8px">${Charts.line({
-            labels: mon.labels, values: mon.values, yTicks: [26, 27, 28, 29, 30, 31, 32], fmtY: v => `${v}만`, fmtTip: v => `${v}만원`,
+            labels: mon.labels, values: mon.values, yTicks: [24, 25, 26, 27, 28, 29, 30, 31, 32], fmtY: v => `${v}만`, fmtTip: v => `${v}만원`,
             labelEvery: 4, aria: `지역 평당가 ${mon.labels[0]} ${mon.values[0]}만원에서 ${mon.labels[mon.labels.length - 1]} ${mon.values[mon.values.length - 1]}만원으로 ${mg}% 상승`
           })}</div>
           ${Charts.table(["월", "평당가(만원)"], mon.labels.map((l, i) => [l, mon.values[i]]))}
@@ -272,9 +273,9 @@ const ReportScreen = {
 
       acc("06", "권리·공부 검증", "등기부 · 토지대장 대조 · 건축물", `
         <div class="quote">${R.rightsNote}</div>
-        <div><h4 class="h4">을구 — 소유권 외 권리 <span class="badge tone-risk">${icon("alert")}확인 필요</span></h4>
+        <div><h4 class="h4">을구 — 소유권 외 권리 <span class="badge tone-risk">${icon("alert")}주의</span></h4>
           <ul class="reg-list">${R.registry.map(r => `<li class="${r.cancelled ? "is-cancelled" : ""}">
-            <div class="reg-top"><span class="num">순위 ${r.rank}</span><b>${r.purpose}</b>${r.cancelled ? `<span class="badge tone-good">${icon("check")}말소</span>` : `<span class="badge solid tone-risk">${icon("alert")}유효</span>`}</div>
+            <div class="reg-top"><span class="num">순위 ${r.rank}</span><b>${r.purpose}</b>${r.cancelled ? `<span class="badge tone-good">${icon("check")}말소</span>` : `<span class="badge solid tone-risk">${icon("alert")}주의 · 유효</span>`}</div>
             <dl><div><dt>권리자</dt><dd>${r.holder}</dd></div><div><dt>채권최고액</dt><dd class="num">${fmt.man(r.amount)}</dd></div><div><dt>접수일</dt><dd class="num">${r.date}</dd></div></dl>
           </li>`).join("")}</ul>
           <div class="tag-wrap" style="margin-top:8px"><span class="badge badge-accent">소유자 ${R.owner.count}명</span><span class="badge">${R.owner.name} · ${R.owner.type}</span><span class="badge">압류·가압류·가처분 없음</span></div>
@@ -292,7 +293,7 @@ const ReportScreen = {
 
       acc("07", "활용 가능성", "필수 인허가 · 주의사항", `
         <div><h4 class="h4">필수 인허가·요건</h4><ol class="num-list">${R.permits.map(p => `<li>${p}</li>`).join("")}</ol></div>
-        <div><h4 class="h4">주의사항</h4><ul class="ck-list">${R.useCautions.map(c => sigItem("fair", c)).join("")}</ul></div>
+        <div><h4 class="h4">유의사항</h4>${neutral(R.useCautions)}</div>
         <a class="text-link accent" href="#sec-use" data-jump="sec-use">용도별 가능 여부 보기${icon("chev-r")}</a>`),
 
       acc("08", "세금 시뮬레이션", "취득·보유·양도 5년 추정", `
@@ -323,12 +324,12 @@ const ReportScreen = {
       acc("10", "결론 및 면책사항", "AI 매수 검토 가이드 · 반드시 확인 · 데이터 출처", `
         <div class="final">
           <p>“${R.conclusion}”</p>
-          <span class="badge badge-lg tone-${TONE.of(total)}">${icon(TONE.icon[TONE.of(total)])}종합 ${total}점 · ${grade(total).name}</span>
+          <span class="badge badge-lg tone-${TONE.of(total)}">${icon(TONE.icon[TONE.of(total)])}종합 ${total}점 · ${TONE.label[TONE.of(total)]}</span>
         </div>
         <div><h4 class="h4">AI 매수 검토 가이드</h4><div class="quote">${R.guide}</div></div>
-        <div><h4 class="h4">투자 결정 전 반드시 확인</h4><ul class="ck-list">${R.mustCheck.map(c => sigItem("fair", c)).join("")}</ul></div>
+        <div><h4 class="h4">투자 결정 전 반드시 확인</h4><ol class="num-list">${R.mustCheck.map(c => `<li>${c}</li>`).join("")}</ol></div>
         <div><h4 class="h4">면책사항</h4><ul class="dash-list">${R.disclaimer.map(d => `<li>${d}</li>`).join("")}</ul></div>
-        <div><h4 class="h4">사용 데이터 출처</h4><div class="tag-wrap">${R.sources.map(s => `<span class="badge badge-outline">${icon("check")}${s}</span>`).join("")}</div></div>`)
+        <div><h4 class="h4">사용 데이터 출처</h4><div class="tag-wrap">${R.sources.map(s => `<span class="badge badge-outline">${s}</span>`).join("")}</div></div>`)
     ].join("");
   },
 
@@ -341,7 +342,7 @@ const ReportScreen = {
       <path d="M286 120 C230 118 200 140 150 150" stroke="#fff" stroke-width="4" fill="none"/>
       <path d="M140 82 L204 70 L222 112 L194 140 L132 126 Z" fill="var(--accent-600)" fill-opacity=".14" stroke="var(--accent-600)" stroke-width="2" stroke-dasharray="6 4"/>
       <circle cx="176" cy="104" r="7" fill="var(--accent-600)" stroke="#fff" stroke-width="3"/>
-      <g font-size="10" fill="#687282" font-family="Pretendard Variable, sans-serif"><text x="300" y="40">시골나그네</text><text x="20" y="190">청일면</text></g>
+      <g font-size="13.5" font-weight="600" fill="#3B4452" font-family="Pretendard Variable, sans-serif"><text x="280" y="76" text-anchor="end">시골나그네</text><text x="16" y="188">청일면</text></g>
     </svg>`;
   },
 
@@ -371,11 +372,14 @@ const ReportScreen = {
     }, { passive: true });
     /* 모든 챕터 펼치기 */
     const ex = $("[data-expand-all]", view);
+    const accs = $$(".chapters .acc", view);
+    const syncEx = () => { $("span", ex).textContent = accs.every(d => d.open) ? "모든 챕터 접기" : "모든 챕터 펼치기"; };
     ex.addEventListener("click", () => {
-      const all = $$(".chapters .acc", view), open = all.every(d => d.open);
-      all.forEach(d => d.open = !open);
-      $("span", ex).textContent = open ? "모든 챕터 펼치기" : "모든 챕터 접기";
+      const open = accs.every(d => d.open);
+      accs.forEach(d => d.open = !open);
+      syncEx();
     });
+    accs.forEach(d => d.addEventListener("toggle", syncEx));
     /* 체크리스트 진행률 */
     const cks = $$("[data-ck]", view), cc = $("[data-ck-count]", view), cb = $("[data-ck-bar]", view);
     cks.forEach(c => c.addEventListener("change", () => {

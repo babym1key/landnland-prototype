@@ -26,8 +26,11 @@ const App = {
 
   render(keepScroll = false) {
     const { screen, name, params } = this.resolve();
-    const view = $("#view"), device = $(".device");
-    const prevScroll = view.scrollTop;
+    const device = $(".device"), old = $("#view");
+    const prevScroll = old.scrollTop;
+    /* 화면마다 새 스크롤 컨테이너로 교체 → 이전 화면이 단 리스너가 쌓이지 않음 */
+    const view = old.cloneNode(false);
+    old.replaceWith(view);
     this.current = name;
     view.className = "view" + (screen.sub ? " is-sub" : "") + (screen.locked ? " is-locked" : "");
     view.style.scrollBehavior = "auto";
@@ -44,12 +47,16 @@ const App = {
     Charts.bind(view);
     const appbar = $(".appbar", view);
     if (appbar) view.addEventListener("scroll", () => appbar.classList.toggle("is-scrolled", view.scrollTop > 4), { passive: true });
-    document.title = ({ home: "홈", list: "매물", map: "매물 지도", detail: "매물 상세", ai: "AI 토지진단", report: "AI 리포트", saved: "관심", me: "내 정보" }[name] || "") + " · 땅앤땅";
+    document.title = ({ home: "홈", list: "매물", map: "매물 지도", detail: "매물 상세", ai: "AI 진단", report: "AI 리포트", saved: "관심", me: "내 정보" }[name] || "") + " · 땅앤땅";
   },
   rerender(keep = false) { this.render(keep); },
 
   init() {
     window.addEventListener("hashchange", () => { this.history++; this.render(); });
+    /* 전역 리스너는 여기서 한 번만 등록 */
+    document.addEventListener("saved:change", () => { if (this.current === "saved" || this.current === "me") this.render(true); });
+    let rt;
+    window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (this.current === "map") this.render(true); }, 150); });
     const device = $(".device");
     UI.bindFav(device);
     device.addEventListener("click", e => {

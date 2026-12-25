@@ -143,7 +143,10 @@ UI.sheet = function ({ title, body, foot = "", label, onMount, cls = "" }) {
   document.addEventListener("keydown", onKey);
   el.addEventListener("click", e => { if (e.target.closest("[data-close]")) close(); });
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("is-open")));
-  setTimeout(() => { const f = $(".sheet-body button, .sheet-body input, .sheet-foot button", el); if (f) f.focus({ preventScroll: true }); }, 320);
+  /* 입력칸에 자동 포커스하지 않음(모바일 키보드가 시트를 가리지 않도록) → 대화상자 자체에 포커스 */
+  const dlg = $(".sheet", el);
+  dlg.setAttribute("tabindex", "-1");
+  setTimeout(() => dlg.focus({ preventScroll: true }), 320);
   if (onMount) onMount(el, close);
   return { el, close };
 };

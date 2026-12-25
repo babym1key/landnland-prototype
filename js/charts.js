@@ -55,8 +55,8 @@ Charts.radar = function (axes) {
   return `<div class="chart radar"><svg viewBox="0 0 340 272" role="img" aria-label="4축 점수 레이더: ${axes.map(a => `${a.name} ${a.score}점`).join(", ")}">
     ${[.25, .5, .75, 1].map(p => `<polygon points="${ring(p)}" fill="${p === 1 ? "var(--gray-50)" : "none"}" class="grid-line"/>`).join("")}
     ${angles.map(a => { const [x, y] = polar(cx, cy, R, a); return `<line x1="${cx}" y1="${cy}" x2="${f1(x)}" y2="${f1(y)}" class="grid-line"/>`; }).join("")}
-    <text x="${cx + 4}" y="${cy - R * .5 + 4}" class="axis-text" font-size="10">50</text>
-    <text x="${cx + 4}" y="${cy - R + 12}" class="axis-text" font-size="10">100</text>
+    <text x="${cx + 4}" y="${cy - R * .5 + 4}" class="axis-text">50</text>
+    <text x="${cx + 4}" y="${cy - R + 12}" class="axis-text">100</text>
     <polygon points="${pts.map(p => p.map(f1).join(",")).join(" ")}" fill="var(--navy-700)" fill-opacity=".12" stroke="var(--navy-700)" stroke-width="2" stroke-linejoin="round"/>
     ${axes.map((a, i) => {
       const [x, y] = pts[i], t = TONE.of(a.score), L = labelPos[i];
@@ -71,29 +71,35 @@ Charts.radar = function (axes) {
 /* ---------- 3. 실거래 산점도 (이 토지 강조) ---------- */
 Charts.scatter = function ({ trades, me, mean }) {
   const W = 340, H = 236, x0 = 36, x1 = 326, y0 = 30, y1 = 196;
-  const xMax = 700, yMin = 20, yMax = 42;
-  const X = v => x0 + (v / xMax) * (x1 - x0);
+  const yMin = 20, yMax = 42;
+  /* x축 끊김: 0~320평 구간을 넓게, 660~700평 구간(이 토지)은 오른쪽 끝에 짧게 */
+  const xa = x0 + 0.78 * (x1 - x0), xb = xa + 20;
+  const X = v => v <= 320 ? x0 + (v / 320) * (xa - x0) : xb + ((v - 660) / 40) * (x1 - xb);
   const Y = v => y1 - ((v - yMin) / (yMax - yMin)) * (y1 - y0);
-  const xt = [0, 100, 200, 300, 400, 500, 600, 700], yt = [22, 26, 30, 34, 38, 42];
+  const xt = [0, 100, 200, 300, 660, 700], yt = [22, 26, 30, 34, 38, 42];
   const mx = X(me.py), my = Y(me.per);
-  return `<div class="chart scatter"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="인근 실거래 ${trades.length}건 산점도. 이 토지 ${me.py}평, 평당 ${me.per}만원 추정, 인근 평균 ${mean}만원">
+  const hit = (cx, cy, tip) => `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="12" fill="transparent" data-cx="${f1(cx)}" data-cy="${f1(cy)}" data-tip="${tip}"/>`;
+  return `<div class="chart scatter" data-nearest><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="인근 실거래 ${trades.length}건 산점도. 이 토지 ${me.py}평, 평당 ${me.per}만원 추정, 인근 평균 ${mean}만원. 가로축은 320평과 660평 사이를 생략">
     <text x="${x0 - 30}" y="14" class="axis-text">평당가(만원)</text>
     ${yt.map(v => `<line x1="${x0}" x2="${x1}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="grid-line"/><text x="${x0 - 8}" y="${f1(Y(v)) + 4}" text-anchor="end" class="axis-text">${v}</text>`).join("")}
-    <line x1="${x0}" x2="${x1}" y1="${y1}" y2="${y1}" class="base-line"/>
+    <line x1="${x0}" x2="${f1(xa + 4)}" y1="${y1}" y2="${y1}" class="base-line"/>
+    <line x1="${f1(xb - 4)}" x2="${x1}" y1="${y1}" y2="${y1}" class="base-line"/>
+    <rect x="${f1(xa + 4)}" y="${y0 - 4}" width="${f1(xb - xa - 8)}" height="${y1 - y0 + 10}" fill="#fff"/>
+    <path d="M${f1(xa)} ${y1 + 5} l8 -10 M${f1(xb - 8)} ${y1 + 5} l8 -10" stroke="var(--gray-500)" stroke-width="1.5"/>
     ${xt.map(v => `<text x="${f1(X(v))}" y="${y1 + 18}" text-anchor="middle" class="axis-text">${v}</text>`).join("")}
-    <text x="${x1}" y="${y1 + 36}" text-anchor="end" class="axis-text">면적(평)</text>
+    <text x="${x1}" y="${y1 + 36}" text-anchor="end" class="axis-text">면적(평) · 320~660평 생략</text>
     <line x1="${x0}" x2="${x1}" y1="${f1(Y(mean))}" y2="${f1(Y(mean))}" stroke="var(--gray-600)" stroke-width="1.2" stroke-dasharray="4 4"/>
-    <text x="${X(330)}" y="${f1(Y(mean)) - 6}" class="axis-text" fill="var(--gray-700)" font-weight="600">인근 평균 ${mean.toFixed(1)}만원</text>
-    ${trades.map(([p, v]) => `<circle cx="${f1(X(p))}" cy="${f1(Y(v))}" r="5" fill="var(--navy-600)" fill-opacity=".5" stroke="#fff" stroke-width="1.5"/>`).join("")}
-    ${trades.map(([p, v]) => `<circle cx="${f1(X(p))}" cy="${f1(Y(v))}" r="11" fill="transparent" data-tip="실거래 <b>${p}평</b> · 평당 ${v}만원"/>`).join("")}
+    <text x="${f1(xa - 4)}" y="${f1(Y(mean)) - 8}" text-anchor="end" class="axis-text" fill="var(--gray-700)" font-weight="600">인근 평균 ${mean.toFixed(1)}만원</text>
+    ${trades.map(([p, v]) => `<circle cx="${f1(X(p))}" cy="${f1(Y(v))}" r="5.5" fill="var(--navy-600)" fill-opacity=".5" stroke="#fff" stroke-width="1.5"/>`).join("")}
+    ${trades.map(([p, v]) => hit(X(p), Y(v), `실거래 <b>${p}평</b> · 평당 ${v}만원`)).join("")}
     <circle cx="${f1(mx)}" cy="${f1(my)}" r="17" fill="var(--accent-600)" fill-opacity=".16" class="pulse"/>
     <line x1="${f1(mx)}" y1="${f1(my) - 10}" x2="${f1(mx)}" y2="${f1(my) - 36}" stroke="var(--accent-600)" stroke-width="1.5"/>
-    <g transform="translate(${f1(mx) - 118} ${f1(my) - 62})">
-      <rect width="128" height="28" rx="8" fill="var(--accent-600)"/>
-      <text x="64" y="18.5" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">이 토지 ${Math.round(me.py)}평 · ${me.per.toFixed(1)}만</text>
+    <g transform="translate(${f1(mx) - 140} ${f1(my) - 64})">
+      <rect width="152" height="30" rx="8" fill="var(--accent-600)"/>
+      <text x="76" y="20" text-anchor="middle" fill="#fff" font-size="13.5" font-weight="700">이 토지 ${Math.round(me.py)}평 · ${me.per.toFixed(1)}만</text>
     </g>
     <circle cx="${f1(mx)}" cy="${f1(my)}" r="8" fill="var(--accent-600)" stroke="#fff" stroke-width="3"/>
-    <circle cx="${f1(mx)}" cy="${f1(my)}" r="18" fill="transparent" data-tip="<b>이 토지</b> ${me.py}평 · 평당 ${me.per.toFixed(1)}만원(추정)"/>
+    ${hit(mx, my, `<b>이 토지</b> ${me.py}평 · 평당 ${me.per.toFixed(1)}만원(추정)`)}
   </svg><div class="chart-tip" role="status"></div></div>`;
 };
 
@@ -113,13 +119,16 @@ Charts.line = function ({ labels, values, yTicks, fmtY, fmtTip, unit, aria, labe
     <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--navy-700)" stop-opacity=".14"/><stop offset="1" stop-color="var(--navy-700)" stop-opacity="0"/></linearGradient></defs>
     ${yTicks.map(v => `<line x1="${x0}" x2="${x1}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" class="grid-line"/><text x="${x0 - 8}" y="${f1(Y(v)) + 4}" text-anchor="end" class="axis-text">${fmtY(v)}</text>`).join("")}
     <line x1="${x0}" x2="${x1}" y1="${y1}" y2="${y1}" class="base-line"/>
+    ${yMin !== 0 ? `<line x1="${x0}" x2="${x0}" y1="${y0}" y2="${y1 - 14}" class="base-line"/><path d="M${x0} ${y1 - 14} l-4 3.5 l8 4 l-4 3.5 L${x0} ${y1}" stroke="var(--gray-500)" stroke-width="1.3" fill="none"/>` : ""}
     ${labels.map((l, i) => (i % labelEvery === 0 || i === last) && !(i !== last && last - i < labelEvery) ? `<text x="${f1(X(i))}" y="${y1 + 18}" text-anchor="middle" class="axis-text">${l}</text>` : "").join("")}
     <path d="${area}" fill="url(#${id})"/>
     <path d="${d}" fill="none" stroke="var(--navy-700)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
     ${showDots ? values.map((v, i) => `<circle cx="${f1(X(i))}" cy="${f1(Y(v))}" r="4" fill="#fff" stroke="var(--navy-700)" stroke-width="2"/>`).join("") : ""}
     <circle cx="${x0}" cy="${f1(Y(values[0]))}" r="4.5" fill="var(--navy-700)" stroke="#fff" stroke-width="2"/>
     <circle cx="${f1(X(last))}" cy="${f1(Y(values[last]))}" r="5.5" fill="var(--navy-800)" stroke="#fff" stroke-width="2"/>
-    <text x="${x0 + 8}" y="${f1(Y(values[0])) + 20}" class="line-label">${fmtTip(values[0])}</text>
+    ${Y(values[0]) + 22 <= y1 - 4
+      ? `<text x="${x0 + 8}" y="${f1(Y(values[0])) + 22}" class="line-label">${fmtTip(values[0])}</text>`
+      : `<text x="${x0 + 8}" y="${f1(Y(values[0])) - 12}" class="line-label">${fmtTip(values[0])}</text>`}
     <text x="${f1(X(last))}" y="${f1(Y(values[last])) - 12}" text-anchor="end" class="line-label strong">${fmtTip(values[last])}</text>
     <line class="crosshair" x1="0" x2="0" y1="${y0}" y2="${y1}"/>
     <circle class="hover-dot" r="5" cx="-20" cy="-20" fill="var(--accent-600)" stroke="#fff" stroke-width="2"/>
@@ -173,8 +182,19 @@ Charts.bind = function (root) {
       tip.classList.remove("is-show"); chart.classList.remove("is-hover");
       if (dot) { dot.setAttribute("cx", -20); dot.setAttribute("cy", -20); }
     };
-    chart.addEventListener("pointerover", e => { const el = e.target.closest("[data-tip]"); if (el) show(el); });
-    chart.addEventListener("pointerdown", e => { const el = e.target.closest("[data-tip]"); if (el) show(el); });
+    /* 산점도: 손가락 위치에서 가장 가까운 점을 선택 (반경 32px) */
+    const targets = $$("[data-tip]", svg);
+    const pick = e => {
+      if (!("nearest" in chart.dataset)) return e.target.closest("[data-tip]");
+      const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+      const q = p.matrixTransform(svg.getScreenCTM().inverse());
+      let best = null, bd = 32 * 32;
+      targets.forEach(t => { const dx = t.dataset.cx - q.x, dy = t.dataset.cy - q.y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = t; } });
+      return best;
+    };
+    chart.addEventListener("pointerover", e => { const el = pick(e); if (el) show(el); });
+    chart.addEventListener("pointermove", e => { if (!("nearest" in chart.dataset)) return; const el = pick(e); if (el) show(el); });
+    chart.addEventListener("pointerdown", e => { const el = pick(e); if (el) show(el); });
     chart.addEventListener("pointerleave", hide);
   });
 };
