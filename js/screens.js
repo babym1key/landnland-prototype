@@ -5,7 +5,7 @@
 const State = {
   q: "",
   sort: "latest",
-  filters: { jimok: "전체", area: "전체", price: "전체", region: "전체" },
+  filters: { jimok: "전체", area: "전체", price: "전체", region: "전체", road: "전체" },
   aiPrefill: "",
   mapSelected: null,
   compare: [1, 2],
@@ -18,7 +18,11 @@ const FILTERS = [
     test: (l, v) => { const p = fmt.py(l.areaM2); return v === "300평 미만" ? p < 300 : v === "300~1,000평" ? p >= 300 && p < 1000 : p >= 1000; } },
   { key: "price", name: "가격", opts: ["전체", "1억 미만", "1~3억", "3억 이상"],
     test: (l, v) => v === "1억 미만" ? l.price < 10000 : v === "1~3억" ? l.price >= 10000 && l.price < 30000 : l.price >= 30000 },
-  { key: "region", name: "지역", opts: ["전체", "경기", "강원", "충청", "경상", "전라"], test: (l, v) => l.region === v }
+  { key: "region", name: "지역", opts: ["전체", "경기", "강원", "충청", "경상", "전라"], test: (l, v) => l.region === v },
+  /* v1.3 도로 조건: 도로 폭은 건축 가능 여부·땅값에 직접 영향 */
+  { key: "road", name: "도로 조건", opts: ["전체", "도로 6m 이상", "도로 4m 이상", "맹지 제외"],
+    help: "집·창고를 지으려면 보통 폭 4m 이상 도로에 접해야 해요. 맹지는 접한 도로가 없는 땅이에요.",
+    test: (l, v) => v === "도로 6m 이상" ? l.road.width >= 6 : v === "도로 4m 이상" ? l.road.width >= 4 : l.road.width > 0 }
 ];
 const SORTS = [
   { key: "latest", name: "최신 등록순", fn: (a, b) => b.updated.localeCompare(a.updated) },
@@ -77,6 +81,7 @@ function openFilterSheet(focusKey, onApply) {
   const count = () => filterListings(draft).length;
   const body = FILTERS.map(f => `<div class="sheet-group" id="fg-${f.key}">
       <h3>${f.name}${f.key === "area" ? "<small>1평 = 3.3058㎡</small>" : ""}</h3>
+      ${f.help ? `<p class="sheet-help">${icon("info", "ic-16")}${f.help}</p>` : ""}
       <div class="opt-grid" role="group" aria-label="${f.name}">
         ${f.opts.map(o => `<button class="opt" data-k="${f.key}" data-v="${o}" aria-pressed="${draft[f.key] === o}">${o}</button>`).join("")}
       </div></div>`).join("");
@@ -120,7 +125,10 @@ const HomeScreen = {
     return `
     <header class="home-top">
       <a href="#/home" class="logo" aria-label="땅앤땅 홈">${icon("sprout")}<span>땅앤땅</span></a>
-      <button class="icon-btn" data-toast="알림 3건 · 시제품에서는 알림함이 열리지 않아요" aria-label="알림 3건">${icon("bell")}<span class="dot"></span></button>
+      <div class="home-top-actions">
+        ${UI.textSizeBtn("compact")}
+        <button class="icon-btn" data-toast="알림 3건 · 시제품에서는 알림함이 열리지 않아요" aria-label="알림 3건">${icon("bell")}<span class="dot"></span></button>
+      </div>
     </header>
 
     <section class="home-hero">
@@ -133,7 +141,7 @@ const HomeScreen = {
         <button class="btn btn-navy" type="submit">검색</button>
       </form>
       <div class="quick-chips chip-row" style="padding:0">
-        ${[["임야", { jimok: "임야" }], ["전·답", { jimok: "전" }], ["대지", { jimok: "대" }], ["1억 미만", { price: "1억 미만" }], ["강원", { region: "강원" }], ["경기", { region: "경기" }]]
+        ${[["임야", { jimok: "임야" }], ["전·답", { jimok: "전" }], ["대지", { jimok: "대" }], ["1억 미만", { price: "1억 미만" }], ["도로 4m 이상", { road: "도로 4m 이상" }], ["강원", { region: "강원" }], ["경기", { region: "경기" }]]
           .map(([t, f]) => `<button class="chip" data-quick='${JSON.stringify(f)}'>${t}</button>`).join("")}
       </div>
     </section>
@@ -177,10 +185,18 @@ const HomeScreen = {
     </section>
 
     <section class="section">
+      <div class="section-head">
+        <div><h2>부동산·토지 뉴스</h2><p>정책·시세·개발 소식</p></div>
+        <a class="text-link" href="#/news">전체보기${icon("chev-r")}</a>
+      </div>
+      ${News.widget(3)}
+    </section>
+
+    <section class="section">
       <div class="section-head"><h2>정보 마당</h2></div>
       <div class="quick-grid">
         ${[["search-doc", "토지정보 조회"], ["file", "토지문서 발급"], ["calc", "세금 계산기"], ["news", "부동산 뉴스"]]
-          .map(([i, t]) => `<button class="quick" data-toast="${t}: 시제품에서는 준비 중이에요"><span>${icon(i)}</span>${t}</button>`).join("")}
+          .map(([i, t]) => i === "news" ? `<a class="quick" href="#/news"><span>${icon(i)}</span>${t}</a>` : `<button class="quick" data-toast="${t}: 시제품에서는 준비 중이에요"><span>${icon(i)}</span>${t}</button>`).join("")}
       </div>
     </section>
 
@@ -216,7 +232,7 @@ const HomeScreen = {
           </form>
           <div class="quick-chips dk-quick">
             <span class="dk-quick-label">빠른 찾기</span>
-            ${[["임야", { jimok: "임야" }], ["전·답", { jimok: "전" }], ["대지", { jimok: "대" }], ["1억 미만", { price: "1억 미만" }], ["강원", { region: "강원" }], ["경기", { region: "경기" }]]
+            ${[["임야", { jimok: "임야" }], ["전·답", { jimok: "전" }], ["대지", { jimok: "대" }], ["1억 미만", { price: "1억 미만" }], ["도로 4m 이상", { road: "도로 4m 이상" }], ["강원", { region: "강원" }], ["경기", { region: "경기" }]]
               .map(([t, f]) => `<button class="chip" data-quick='${JSON.stringify(f)}'>${t}</button>`).join("")}
           </div>
           <div class="stats dk-stats">
@@ -263,12 +279,20 @@ const HomeScreen = {
       <div class="lrows dk-rows">${reco.map(l => UI.listingRow(l)).join("")}</div>
     </section>
 
+    <section class="dk-container dk-section">
+      <div class="section-head">
+        <div><h2>부동산·토지 뉴스</h2><p>정책·규제 · 시세 · 개발호재 소식</p></div>
+        <a class="text-link" href="#/news">뉴스 전체보기${icon("chev-r")}</a>
+      </div>
+      ${News.widget(4)}
+    </section>
+
     <section class="dk-container dk-section dk-home-bottom">
       <div>
         <div class="section-head"><h2>정보 마당</h2></div>
         <div class="quick-grid">
           ${[["search-doc", "토지정보 조회"], ["file", "토지문서 발급"], ["calc", "세금 계산기"], ["news", "부동산 뉴스"]]
-            .map(([i, t]) => `<button class="quick" data-toast="${t}: 시제품에서는 준비 중이에요"><span>${icon(i)}</span>${t}</button>`).join("")}
+            .map(([i, t]) => i === "news" ? `<a class="quick" href="#/news"><span>${icon(i)}</span>${t}</a>` : `<button class="quick" data-toast="${t}: 시제품에서는 준비 중이에요"><span>${icon(i)}</span>${t}</button>`).join("")}
         </div>
       </div>
       <div>
@@ -295,6 +319,7 @@ const HomeScreen = {
     if (sortLink) sortLink.addEventListener("click", () => { State.sort = "ai"; });
     const cn = $("[data-close-notice]", view);
     if (cn) cn.addEventListener("click", () => { State.noticeClosed = true; cn.parentElement.remove(); });
+    News.mountWidget(view);
   }
 };
 
@@ -349,11 +374,11 @@ const MapScreen = {
       <div class="map-canvas" aria-label="매물 지도 (시제품용 일러스트 지도)">
         ${MapScreen.art()}
         ${items.map(l => `<button class="pin ${l.id === State.mapSelected ? "is-selected" : ""}" data-pin="${l.id}"
-            style="left:${l.pin.x}%; top:calc(150px + (100% - 380px) * ${l.pin.y / 100})"
+            style="left:${l.pin.x}%; top:calc(var(--mt, 150px) + (100% - var(--mt, 150px) - 230px) * ${l.pin.y / 100})"
             aria-label="${esc(l.sigungu)} ${esc(l.jimok)} ${fmt.man(l.price)}">
             <span class="pin-price num">${fmt.short(l.price)}</span><span class="pin-sub">${l.jimok} · ${fmt.n(Math.round(fmt.py(l.areaM2)))}평</span>
           </button>
-          <span class="pin-label" style="left:${l.pin.x}%; top:calc(150px + (100% - 380px) * ${l.pin.y / 100})">${l.sigungu}</span>`).join("")}
+          <span class="pin-label" style="left:${l.pin.x}%; top:calc(var(--mt, 150px) + (100% - var(--mt, 150px) - 230px) * ${l.pin.y / 100})">${l.sigungu}</span>`).join("")}
       </div>
       <div class="map-top">${listHeader("map")}</div>
       <button class="map-fab" data-toast="내 위치: 시제품에서는 위치 권한을 요청하지 않아요" aria-label="내 위치로 이동">${icon("locate")}</button>
@@ -404,7 +429,7 @@ const MapScreen = {
         <path d="M200 420 C190 520 210 620 200 844"/>
         <path d="M0 640 C80 650 140 660 200 650"/>
       </g>
-      <g font-family="Pretendard Variable, sans-serif" font-size="13" font-weight="700" fill="#3B4452" letter-spacing="2">
+      <g font-family="Pretendard Variable, sans-serif" font-size="15" font-weight="700" fill="#3B4452" letter-spacing="2">
         <text x="270" y="232">강원</text><text x="24" y="412">경기</text><text x="168" y="492">충청</text><text x="326" y="492">경상</text><text x="24" y="572">전라</text>
       </g>
     </svg>`;
@@ -417,6 +442,13 @@ const MapScreen = {
     const H = () => screen.clientHeight;
     const SH = () => H() - 72;                      /* 시트 전체 높이 */
     const snaps = () => ({ full: 0, half: Math.round(SH() * 0.48), peek: SH() - 212 });
+    /* 핀 영역은 검색 머리 아래부터 (글씨를 키워 머리가 높아져도 핀이 가려지지 않게) */
+    const mt = () => {
+      const h = $(".map-top", view).offsetHeight;
+      $(".map-canvas", view).style.setProperty("--mt", Math.max(150, h + 28) + "px");
+      $(".map-fab", view).style.top = Math.max(170, h + 12) + "px";
+    };
+    mt();
     let state = MapScreen._state || "peek", y = 0;
     sheet.style.height = SH() + "px";
     const go = (s, anim = true) => {
@@ -683,6 +715,7 @@ const DetailScreen = {
         <div><dt>${icon("tree", "ic-18")}지목</dt><dd>${l.jimok}<small>${l.landUse}</small></dd></div>
         <div><dt>${icon("layers", "ic-18")}용도지역</dt><dd>${l.zone}<small>${l.parcels.length}필지</small></dd></div>
       </dl>
+      ${DetailScreen.roadStrip(l)}
     </section>
 
     <section class="section">
@@ -701,6 +734,10 @@ const DetailScreen = {
           <span class="text-link accent" style="min-height:0;padding:0">AI 리포트 만들기${icon("chev-r")}</span>
         </div>
       </a>`}
+    </section>
+
+    <section class="section" id="road-${l.id}">
+      ${UI.roadCard(l.road)}
     </section>
 
     <section class="section">
@@ -821,6 +858,7 @@ const DetailScreen = {
                 <div><dt>면적</dt><dd class="num">${fmt.m2(l.areaM2)} <small>${fmt.pyText(l.areaM2)}</small></dd></div>
                 <div><dt>지목</dt><dd>${l.jimok}</dd></div>
                 <div><dt>용도지역</dt><dd>${l.zone}</dd></div>
+                <div><dt>도로</dt><dd>${roadBadge(l.road)}</dd></div>
                 <div><dt>AI 점수</dt><dd>${aiChip(l.ai)}${hasReport ? "" : ` <small>예상</small>`}</dd></div>
               </dl>
               <div class="dk-buy-actions">
@@ -865,6 +903,10 @@ const DetailScreen = {
                 <span class="text-link accent" style="min-height:0;padding:0">AI 리포트 만들기${icon("chev-r")}</span>
               </div>
             </a>`}
+          </section>
+
+          <section class="dk-block" id="road-${l.id}">
+            ${UI.roadCard(l.road, { cls: "road-wide" })}
           </section>
 
           <section class="dk-block">
@@ -924,6 +966,15 @@ const DetailScreen = {
     </div>
     ${wideFooter()}`;
   },
+  /* 요약 카드 안 도로 한 줄 → 아래 도로 접근성 카드로 이동 */
+  roadStrip(l) {
+    const r = l.road, t = ROAD.tone(r);
+    return `<a class="road-strip tone-${t}" href="#road-${l.id}" data-jump-road="road-${l.id}">
+      <span class="road-strip-ic">${icon("road", "ic-20")}</span>
+      <span class="road-strip-text"><b>${r.width ? `도로 폭 약 ${r.width}m · ${esc(r.type)} · ${esc(r.paved)}` : "맹지 · 접한 도로 없음"}</b><small>${esc(r.access)}</small></span>
+      <span class="badge tone-${t}">${icon(TONE.icon[t])}${ROAD.label[t]}</span>
+    </a>`;
+  },
   /* 가로로 긴 큰 사진: 아래(땅) 기준으로 잘라 하늘만 보이지 않게 */
   widePhoto: (l, i) => UI.photo(l.photo, l.seed, i).replace("xMidYMid slice", "xMidYMax slice"),
   miniMap() {
@@ -952,6 +1003,7 @@ const DetailScreen = {
       $("[data-inquiry]", view).addEventListener("click", () => openInquiry(l));
       return;
     }
+    $$("[data-jump-road]", view).forEach(a => a.addEventListener("click", e => { e.preventDefault(); const s = $("#" + a.dataset.jumpRoad, view); if (s) { view.scrollTo({ top: s.offsetTop - 64, behavior: "smooth" }); s.setAttribute("tabindex", "-1"); s.focus({ preventScroll: true }); } }));
     const track = $(".gallery-track", view), cnt = $(".gallery-count b", view);
     track.addEventListener("scroll", () => { cnt.textContent = Math.round(track.scrollLeft / track.clientWidth) + 1; }, { passive: true });
     $$("[data-prefill]", view).forEach(a => a.addEventListener("click", () => { State.aiPrefill = a.dataset.prefill; }));
@@ -1198,8 +1250,9 @@ function compareRows(items) {
     ["면적", l => fmt.pyText(l.areaM2), l => l.areaM2 === max(x => x.areaM2) ? "최대" : "", l => fmt.m2(l.areaM2)],
     ["지목", l => l.jimok], ["용도지역", l => l.zone],
     ["AI 점수", l => `<span class="ai-chip tone-${TONE.of(l.ai)}">${icon(TONE.icon[TONE.of(l.ai)])}${l.ai}점 ${TONE.label[TONE.of(l.ai)]}</span>`, l => l.ai === max(x => x.ai) ? "최고" : ""],
+    ["도로", l => roadBadge(l.road), null, l => l.road.width ? `${l.road.type} · 큰 도로 ${UI.km(l.road.main.km)}` : `포장 도로까지 ${UI.km(l.road.entry.km)}`],
     ["공시지가", l => `${fmt.n(l.official)}원/㎡`],
-    ["도로·지형", l => l.terrain],
+    ["지형·도로접면", l => l.terrain],
     ["지역", l => `${l.sido.replace("특별자치도", "").replace("도", "")} ${l.sigungu}`]
   ];
 }
@@ -1222,6 +1275,16 @@ function openCompare(items) {
    ========================================================= */
 const MeScreen = {
   tab: "me",
+  /* v1.3 글씨 크기: 보통 / 크게 (휴대폰·브라우저 글씨 크기 설정 위에 한 단계 더) */
+  textCard() {
+    const v = TextSize.get();
+    return `<div class="ts-card card card-pad">
+      <div class="ts-card-head"><h2>글씨 크기</h2><p>글씨가 작게 느껴지면 ‘크게’를 눌러 보세요. 휴대폰 글씨 크기 설정도 그대로 따라가요.</p></div>
+      <div class="ts-options" role="radiogroup" aria-label="글씨 크기">
+        ${[["md", "보통", "가나다 17"], ["lg", "크게", "가나다 19"]].map(([k, name, sample]) => `<button type="button" role="radio" id="ts-${k}" class="ts-opt ts-opt-${k}" data-textsize="${k}" aria-checked="${v === k}"><span class="ts-opt-sample" aria-hidden="true">가</span><span>${name}</span>${icon("check", "ic-18")}</button>`).join("")}
+      </div>
+    </div>`;
+  },
   renderWide() {
     return `<div class="dk-page dk-narrow">
       <header class="dk-head"><h1>내 정보</h1></header>
@@ -1239,7 +1302,8 @@ const MeScreen = {
           </div>
         </div>
         <div>
-          <ul class="menu card">
+          ${MeScreen.textCard()}
+          <ul class="menu card" style="margin-top:12px">
             ${[["edit", "내가 등록한 매물"], ["file", "토지문서 발급 내역"], ["bell", "알림 설정"], ["help", "고객센터 · 자주 묻는 질문"], ["info", "약관 및 개인정보 처리방침"], ["settings", "설정"]]
               .map(([i, t]) => `<li><button data-toast="${t}: 시제품에서는 준비 중이에요">${icon(i, "ic-20")}<span>${t}</span>${icon("chev-r", "ic-18")}</button></li>`).join("")}
           </ul>
@@ -1264,12 +1328,15 @@ const MeScreen = {
       </div>
     </section>
     <section class="section">
+      ${MeScreen.textCard()}
+    </section>
+    <section class="section">
       <ul class="menu card">
         ${[["edit", "내가 등록한 매물"], ["file", "토지문서 발급 내역"], ["bell", "알림 설정"], ["help", "고객센터 · 자주 묻는 질문"], ["info", "약관 및 개인정보 처리방침"]]
           .map(([i, t]) => `<li><button data-toast="${t}: 시제품에서는 준비 중이에요">${icon(i, "ic-20")}<span>${t}</span>${icon("chev-r", "ic-18")}</button></li>`).join("")}
       </ul>
       <button class="btn btn-ghost btn-block" style="margin-top:12px;color:var(--gray-600)" data-toast="로그아웃 (시제품)">로그아웃</button>
-      <p class="caption" style="text-align:center;margin-top:8px">땅앤땅 모바일 시제품 v1 · 공모전 제출용</p>
+      <p class="caption" style="text-align:center;margin-top:8px">땅앤땅 시제품 v1.3 · 공모전 제출용</p>
     </section>`;
   }
 };

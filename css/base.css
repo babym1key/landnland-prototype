@@ -1,10 +1,19 @@
 /* ---------- Reset ---------- */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+/* 루트 글자 크기는 %로: 브라우저·OS 기본 글씨 크기(사용자 설정)를 덮어쓰지 않음.
+   ‘글씨 크게’ 설정(내 정보 · 상단 버튼)은 루트만 112.5%로 → rem 으로 만든 모든 글자·바 높이가 함께 커짐 */
+html {
+  font-size: 100%;
+  /* iOS 가로 회전 시 자동 확대만 막고(100%), 사용자 확대·축소(핀치 줌, 브라우저 글씨 크기)는 그대로 허용 */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+html[data-text="lg"] { font-size: 112.5%; }
 html, body { height: 100%; }
 body {
   font-family: var(--font);
   font-size: var(--t-body);
-  line-height: 1.47;
+  line-height: 1.55;
   color: var(--c-text);
   background: #DCE1E9;
   -webkit-font-smoothing: antialiased;
@@ -14,6 +23,7 @@ body {
 }
 img, svg { display: block; }
 button, input, select, textarea { font: inherit; color: inherit; }
+input, select, textarea { max-width: 100%; } /* 글씨를 키워도 입력칸이 화면 밖으로 나가지 않게 */
 button { background: none; border: 0; cursor: pointer; }
 a { color: inherit; text-decoration: none; }
 ul, ol { list-style: none; }
@@ -22,7 +32,7 @@ h1, h2, h3, h4 { font-weight: var(--fw-bold); letter-spacing: -0.02em; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 :focus-visible { outline: 3px solid var(--c-focus); outline-offset: 2px; border-radius: 6px; }
 /* 본문 바로가기: 평소에는 화면 밖, 키보드 포커스를 받으면 왼쪽 위에 보임 */
-.skip-link { position: fixed; top: 8px; left: 8px; z-index: 200; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--navy-800); color: #fff; font-size: 14px; font-weight: 700; transform: translateY(-200%); }
+.skip-link { position: fixed; top: 8px; left: 8px; z-index: 200; display: inline-flex; align-items: center; min-height: var(--touch); padding: 0 16px; border-radius: 10px; background: var(--navy-800); color: #fff; font-size: var(--t-body-s); font-weight: 700; transform: translateY(-200%); }
 .skip-link:focus { transform: none; }
 .num { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 
@@ -40,14 +50,14 @@ h1, h2, h3, h4 { font-weight: var(--fw-bold); letter-spacing: -0.02em; }
   padding: 24px;
 }
 .stage-info { width: 280px; color: var(--navy-800); }
-.stage-info .logo-row { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 22px; }
+.stage-info .logo-row { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.5rem; }
 .stage-info .logo-row .ic { color: var(--accent-600); width: 28px; height: 28px; }
-.stage-info p { margin-top: 12px; color: var(--gray-600); font-size: 14px; }
+.stage-info p { margin-top: 12px; color: var(--gray-600); font-size: 0.9375rem; }
 .stage-info nav { margin-top: 24px; display: grid; gap: 4px; }
-.stage-info nav a { display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--gray-700); }
+.stage-info nav a { display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 10px; font-size: 0.9375rem; font-weight: 600; color: var(--gray-700); }
 .stage-info nav a:hover { background: rgba(255,255,255,.6); color: var(--navy-800); }
 .stage-info nav a[aria-current="page"] { background: #fff; color: var(--navy-800); font-weight: 800; box-shadow: inset 3px 0 0 var(--accent-600); }
-.stage-info small { display: block; margin-top: 24px; font-size: 12px; color: var(--gray-600); }
+.stage-info small { display: block; margin-top: 24px; font-size: 0.875rem; color: var(--gray-600); }
 
 .device {
   position: relative;

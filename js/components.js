@@ -86,6 +86,7 @@ UI.listingRow = function (l, opts = {}) {
         <h3 class="lrow-title">${esc(l.title)}</h3>
         <p class="lrow-price num">${fmt.man(l.price)}</p>
         <p class="lrow-meta num">${fmt.pyText(l.areaM2)} · 평당 ${fmt.perPy(l).toFixed(1)}만원</p>
+        <p class="lrow-road">${roadBadge(l.road)}</p>
         <p class="lrow-addr">${esc(l.sido)} ${esc(l.sigungu)}</p>
       </div>
     </a>
@@ -103,6 +104,7 @@ UI.listingCard = function (l) {
         <h3 class="lrow-title">${esc(l.title)}</h3>
         <p class="lrow-price num">${fmt.man(l.price)}</p>
         <p class="lrow-meta num">${esc(l.sigungu)} · ${fmt.pyText(l.areaM2)}</p>
+        <p class="lrow-road">${roadBadge(l.road)}</p>
       </div>
     </a>
     ${UI.fav(l.id)}
@@ -179,4 +181,75 @@ UI.appbar = function ({ title, back = true, right = "", left = false }) {
     <h1 class="appbar-title ${left ? "left" : ""}">${title}</h1>
     ${right || (back ? `<span class="spacer"></span>` : "")}
   </header>`;
+};
+
+/* ---------- 도로 접근성 카드 (v1.3) : 매물 상세 · AI 리포트 공용 ----------
+   모식도(접한 도로 폭·포장) + 폭 등급 5칸 + 큰 도로·IC 거리 막대 + 가격에 왜 중요한지 쉬운 설명 */
+UI.km = km => km < 1 ? `${Math.round(km * 1000)}m` : `${km}km`;
+UI.roadDiagram = function (r) {
+  const paved = r.paved === "포장", partial = r.paved === "일부 포장";
+  const asphalt = "#8E97A5", dirt = "#C9B48A";
+  const lot = `<path d="M34 16 L118 10 L128 40 L122 ${r.width ? 70 : 58} L30 ${r.width ? 70 : 60} Z" fill="var(--accent-600)" fill-opacity=".16" stroke="var(--accent-600)" stroke-width="2" stroke-dasharray="5 3"/>
+    <circle cx="78" cy="${r.width ? 42 : 36}" r="5" fill="var(--accent-600)" stroke="#fff" stroke-width="2"/>`;
+  let road = "";
+  if (r.width) {
+    const h = Math.round(4 + r.width * 2.25), y = 70;
+    road = `<rect x="0" y="${y}" width="160" height="${h}" fill="${paved || partial ? asphalt : dirt}"/>
+      ${partial ? `<rect x="104" y="${y}" width="56" height="${h}" fill="${dirt}"/>` : ""}
+      ${!paved && !partial ? `<g fill="#A8935F">${[12, 40, 70, 98, 128, 150].map((x, i) => `<circle cx="${x}" cy="${y + 2 + (i % 2) * (h - 4)}" r="1.2"/>`).join("")}</g>` : ""}
+      ${r.width >= 6 ? `<path d="M4 ${y + h / 2} H156" stroke="#fff" stroke-width="1.6" stroke-dasharray="7 5"/>` : ""}
+      <path d="M150 ${y + 1} v${h - 2}" stroke="#fff" stroke-width="1.4"/><path d="M147 ${y + 4} l3 -3 3 3 M147 ${y + h - 4} l3 3 3 -3" stroke="#fff" stroke-width="1.4" fill="none"/>`;
+  } else {
+    road = `<rect x="0" y="66" width="160" height="22" fill="#DCE4D2"/><path d="M0 66 H160" stroke="#C3CDB6" stroke-width="1"/>
+      <rect x="0" y="92" width="160" height="14" fill="${asphalt}"/>
+      <path d="M78 62 V90" stroke="var(--risk)" stroke-width="2" stroke-dasharray="3 3"/>
+      <circle cx="78" cy="77" r="7" fill="#fff" stroke="var(--risk)" stroke-width="2"/><path d="m75 74 6 6M81 74l-6 6" stroke="var(--risk)" stroke-width="2"/>`;
+  }
+  const desc = r.width ? `폭 약 ${r.width}m ${r.paved} ${r.type}에 접한 모식도` : "접한 도로가 없는 맹지 모식도: 토지와 도로 사이에 다른 땅이 있음";
+  return `<svg viewBox="0 0 160 106" role="img" aria-label="${desc}"><rect width="160" height="106" fill="#EEF0EA"/>${road}${lot}</svg>`;
+};
+UI.roadCard = function (r, { title = "도로 접근성", sub = "도로 폭·종류·큰 도로까지 거리", tag = "h2", cls = "" } = {}) {
+  const t = ROAD.tone(r), st = ROAD.step(r);
+  const segTone = i => i <= 1 ? "risk" : i === 2 ? "fair" : "good";
+  const dist = (label, o) => o ? `<li>
+      <div class="road-d-top"><span class="road-d-label">${label}</span><b class="num">${UI.km(o.km)}</b></div>
+      <span class="road-d-name">${esc(o.name)}</span>
+      <span class="road-d-bar" aria-hidden="true"><i style="width:${Math.max(3, Math.min(100, o.km / 30 * 100)).toFixed(1)}%"></i></span>
+    </li>` : "";
+  return `<section class="road card tone-${t} ${cls}" aria-label="${title}">
+    <div class="road-head">
+      <${tag} class="road-title">${icon("road", "ic-20")}${title}</${tag}>
+      <span class="badge badge-lg solid tone-${t}">${icon(TONE.icon[t])}${ROAD.label[t]}</span>
+    </div>
+    <p class="road-subtitle">${sub}</p>
+    <div class="road-main">
+      <div class="road-diagram">${UI.roadDiagram(r)}</div>
+      <dl class="road-facts">
+        <div><dt>접한 도로 폭</dt><dd class="num">${r.width ? `약 ${r.width}m` : "없음 (맹지)"}</dd></div>
+        <div><dt>도로 종류</dt><dd>${r.width ? `${esc(r.type)} · ${esc(r.paved)}` : "접한 도로 없음"}</dd></div>
+        <div><dt>도로접면 (공부)</dt><dd>${esc(r.face)}</dd></div>
+      </dl>
+    </div>
+    <div class="road-scale" role="img" aria-label="도로 폭 등급 5단계 중 ${ROAD.steps[st]}">
+      ${ROAD.steps.map((s, i) => `<span class="tone-${segTone(i)} ${i === st ? "is-on" : ""}">${i === st ? `<em>이 땅</em>` : ""}${s}</span>`).join("")}
+    </div>
+    <p class="road-access tone-${t}">${icon(TONE.icon[t], "ic-18")}<span>${esc(r.access)}</span></p>
+    <ul class="road-dist">
+      ${dist("포장 진입로까지", r.entry)}
+      ${dist("큰 도로(간선)까지", r.main)}
+      ${dist("고속도로 IC까지", r.ic)}
+    </ul>
+    <p class="road-dist-note caption">막대 길이: 30km 기준 · 직선이 아닌 도로 거리(가상 데이터)</p>
+    <div class="road-why">
+      <b>${icon("info", "ic-18")}가격에 왜 중요할까요?</b>
+      <p>${ROAD.meaning(r)}</p>
+      <p class="road-why-base">${ROAD.why}</p>
+    </div>
+  </section>`;
+};
+
+/* ---------- 글씨 크게 버튼 (상단) ---------- */
+UI.textSizeBtn = function (cls = "", id = "ts-home") {
+  const on = TextSize.get() === "lg";
+  return `<button type="button" id="${id}" class="text-size-btn ${cls}" data-textsize aria-pressed="${on}"><span class="ts-glyph" aria-hidden="true">가<b>가</b></span><span class="ts-label">글씨 크게</span></button>`;
 };

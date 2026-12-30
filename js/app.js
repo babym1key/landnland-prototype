@@ -10,7 +10,8 @@ const App = {
     [/^#\/ai$/, AiScreen, "ai"],
     [/^#\/report\/(\d+)$/, ReportScreen, "report", m => ({ id: m[1] })],
     [/^#\/saved$/, SavedScreen, "saved"],
-    [/^#\/me$/, MeScreen, "me"]
+    [/^#\/me$/, MeScreen, "me"],
+    [/^#\/news$/, NewsScreen, "news"]
   ],
   current: null,
   history: 0,
@@ -70,7 +71,11 @@ const App = {
     view.scrollTop = keepScroll ? prevScroll : 0;
     view.style.scrollBehavior = "";
     device.classList.toggle("no-tabbar", !!screen.sub);
-    $$(".tabbar a, .topnav [data-tab]").forEach(a => { if (a.dataset.tab === screen.tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    /* 하단 탭바에 없는 화면(뉴스)은 mobileTab 으로 가장 가까운 탭을 표시 */
+    $$(".tabbar a, .topnav [data-tab]").forEach(a => {
+      const tab = a.closest(".tabbar") ? (screen.mobileTab || screen.tab) : screen.tab;
+      if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
     /* 폰 프레임 보기 왼쪽 ‘화면 바로가기’: 지금 화면 표시 (상세·리포트는 번호와 상관없이 같은 항목) */
     $$(".stage-info nav a").forEach(a => {
       const href = a.getAttribute("href"), base = href.replace(/\/\d+$/, "");
@@ -84,8 +89,15 @@ const App = {
     if (cta) device.appendChild(cta);
     Charts.bind(view);
     const appbar = $(".appbar", view);
-    if (appbar) view.addEventListener("scroll", () => appbar.classList.toggle("is-scrolled", view.scrollTop > 4), { passive: true });
-    document.title = ({ home: "홈", list: "매물", map: "매물 지도", detail: "매물 상세", ai: "AI 진단", report: "AI 리포트", saved: "관심", me: "내 정보" }[name] || "") + " · 땅앤땅";
+    if (appbar) {
+      view.addEventListener("scroll", () => appbar.classList.toggle("is-scrolled", view.scrollTop > 4), { passive: true });
+      /* 글씨가 커져 앱바가 두 줄이 되면, 그 아래 고정되는 섹션 칩(리포트)의 위치도 실제 높이에 맞춤 */
+      const sync = () => view.style.setProperty("--appbar-real", appbar.offsetHeight + "px");
+      sync();
+      if (window.ResizeObserver) new ResizeObserver(sync).observe(appbar);
+    }
+    $$('[data-textsize=""]').forEach(b => b.setAttribute("aria-pressed", TextSize.get() === "lg"));
+    document.title = ({ home: "홈", list: "매물", map: "매물 지도", detail: "매물 상세", ai: "AI 진단", report: "AI 리포트", saved: "관심", me: "내 정보", news: "부동산·토지 뉴스" }[name] || "") + " · 땅앤땅";
   },
   rerender(keep = false) { this.render(keep); },
 
@@ -108,6 +120,18 @@ const App = {
       e.preventDefault(); resetFilters(); State.q = $("input", ts).value.trim(); $("input", ts).value = "";
       if (location.hash === "#/list") this.render(); else location.hash = "#/list";
     });
+    /* 글씨 크게 (상단 버튼 · 내 정보): 어디서 바꿔도 같은 설정, 바꾼 뒤 지금 화면을 다시 그림 */
+    document.addEventListener("click", e => {
+      const b = e.target.closest("[data-textsize]");
+      if (!b) return;
+      const next = b.dataset.textsize === "md" || b.dataset.textsize === "lg" ? b.dataset.textsize : (TextSize.get() === "lg" ? "md" : "lg");
+      TextSize.set(next);
+      const id = b.id;
+      this.render(true);
+      const again = id && document.getElementById(id);
+      if (again && again.isConnected) again.focus({ preventScroll: true });
+      UI.toast(next === "lg" ? "글씨를 크게 했어요" : "글씨를 보통 크기로 했어요");
+    });
     const device = $(".device");
     UI.bindFav(device);
     device.addEventListener("click", e => {
@@ -116,8 +140,13 @@ const App = {
       const t = e.target.closest("[data-toast]");
       if (t) { e.preventDefault(); UI.toast(t.dataset.toast); }
     });
+    /* PC 상단 내비 실제 높이 → 본문 시작 위치 (글씨가 커져 내비가 두 줄이 돼도 본문을 가리지 않게) */
+    const tn = $(".topnav");
+    const syncNav = () => document.documentElement.style.setProperty("--topnav-real", (tn && tn.offsetHeight ? tn.offsetHeight : 64) + "px");
+    if (tn && window.ResizeObserver) new ResizeObserver(syncNav).observe(tn);
     this.applyMode();
     this.render();
+    syncNav();
   }
 };
 document.addEventListener("DOMContentLoaded", () => App.init());

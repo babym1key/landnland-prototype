@@ -94,9 +94,9 @@ Charts.scatter = function ({ trades, me, mean }) {
     ${trades.map(([p, v]) => hit(X(p), Y(v), `실거래 <b>${p}평</b> · 평당 ${v}만원`)).join("")}
     <circle cx="${f1(mx)}" cy="${f1(my)}" r="17" fill="var(--accent-600)" fill-opacity=".16" class="pulse"/>
     <line x1="${f1(mx)}" y1="${f1(my) - 10}" x2="${f1(mx)}" y2="${f1(my) - 36}" stroke="var(--accent-600)" stroke-width="1.5"/>
-    <g transform="translate(${f1(mx) - 140} ${f1(my) - 64})">
-      <rect width="152" height="30" rx="8" fill="var(--accent-600)"/>
-      <text x="76" y="20" text-anchor="middle" fill="#fff" font-size="13.5" font-weight="700">이 토지 ${Math.round(me.py)}평 · ${me.per.toFixed(1)}만</text>
+    <g transform="translate(${f1(mx) - 158} ${f1(my) - 66})">
+      <rect width="170" height="32" rx="8" fill="var(--accent-600)"/>
+      <text x="85" y="21.5" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">이 토지 ${Math.round(me.py)}평 · ${me.per.toFixed(1)}만</text>
     </g>
     <circle cx="${f1(mx)}" cy="${f1(my)}" r="8" fill="var(--accent-600)" stroke="#fff" stroke-width="3"/>
     ${hit(mx, my, `<b>이 토지</b> ${me.py}평 · 평당 ${me.per.toFixed(1)}만원(추정)`)}

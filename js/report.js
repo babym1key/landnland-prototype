@@ -59,7 +59,7 @@ const ReportScreen = {
           <span class="tone-good"><i></i>좋음 65점 이상</span><span class="tone-fair"><i></i>보통 50~64점</span><span class="tone-risk"><i></i>주의 50점 미만</span>
         </div>
       </div>`,
-    axisList: ({ axes }) => `<div class="axis-list">
+    axisList: ({ R, axes }) => `<div class="axis-list">
         ${axes.map(a => { const t = TONE.of(a.score); return `
         <article class="axis-card card tone-${t}">
           <div class="axis-top">
@@ -69,6 +69,7 @@ const ReportScreen = {
           </div>
           <div class="axis-bar" role="img" aria-label="${a.name} ${a.score}점"><i style="width:${a.score}%"></i><span class="mark" style="left:50%"></span><span class="mark" style="left:65%"></span></div>
           <p>${a.reason}</p>
+          ${a.key === "loc" && R.road ? `<a class="axis-road" href="#rp-road" data-jump="rp-road">${roadBadge(R.road)}<span>도로 ${esc(R.road.face)} — 차량 진입 제한</span>${icon("chev-r", "ic-16")}</a>` : ""}
           <span class="axis-weight num">종합 반영 비중 ${a.weight}%</span>
         </article>`; }).join("")}
       </div>`,
@@ -114,7 +115,10 @@ const ReportScreen = {
           </li>`).join("")}
         </ul>
       </div>`,
-    use: ({ R }) => `<header class="rp-sec-head"><span class="section-eyebrow">LAND USE</span><h2>이 땅에 뭘 지을 수 있나요?</h2><p>용도지역(${R.zone}) · 지목(${R.jimok}) 기준</p></header>
+    road: ({ R }) => R.road ? `<div class="rp-road" id="rp-road">${UI.roadCard(R.road, { title: "도로 접근성", sub: "입지·활용성 공통 · 건축 허가와 땅값에 직접 영향", tag: "h3" })}</div>` : "",
+    use: ({ R }) => `<header class="rp-sec-head"><span class="section-eyebrow">ROAD · LAND USE</span><h2>도로와 활용 가능성</h2><p>도로 ${esc(R.road ? R.road.face : "-")} · 용도지역(${R.zone}) · 지목(${R.jimok}) 기준</p></header>
+      ${ReportScreen.p.road({ R })}
+      <h3 class="rp-sub-h">이 땅에 뭘 지을 수 있나요?</h3>
       <div class="use-overall card card-pad tone-${USE[R.useOverall].tone}">
         <span class="use-overall-label">종합 판단</span>${useBadge(R.useOverall, "badge-lg")}
         <p>${R.useSummary}</p>
@@ -152,7 +156,7 @@ const ReportScreen = {
 
     <nav class="rp-nav" aria-label="리포트 섹션">
       <div class="chip-row">
-        ${[["sec-score", "4축 점수"], ["sec-price", "시세"], ["sec-rights", "권리"], ["sec-use", "활용"], ["sec-chapters", "10챕터"]]
+        ${[["sec-score", "4축 점수"], ["sec-price", "시세"], ["sec-rights", "권리"], ["sec-use", "도로·활용"], ["sec-chapters", "10챕터"]]
           .map(([id, t], i) => `<a class="chip ${i === 0 ? "is-active" : ""}" href="#${id}" data-jump="${id}">${t}</a>`).join("")}
       </div>
     </nav>
@@ -198,7 +202,7 @@ const ReportScreen = {
   /* ---------- PC(768px 이상): 대시보드 = 요약 · 게이지 · 레이더 → 왼쪽 목차 + 본문 ---------- */
   renderWide() {
     const c = this.ctx(), P = this.p, R = c.R;
-    const secs = [["sec-score", "4축 점수", "target"], ["sec-price", "시세", "trending"], ["sec-rights", "권리관계", "shield"], ["sec-use", "활용 가능성", "home"], ["sec-chapters", "전체 10챕터", "file"]];
+    const secs = [["sec-score", "4축 점수", "target"], ["sec-price", "시세", "trending"], ["sec-rights", "권리관계", "shield"], ["sec-use", "도로·활용", "road"], ["sec-chapters", "전체 10챕터", "file"]];
     const chs = [["01", "종합 요약"], ["02", "점수 분석"], ["03", "입지·주변 환경"], ["04", "가격 수준"], ["05", "거래 동향"], ["06", "권리·공부 검증"], ["07", "활용 가능성"], ["08", "세금 시뮬레이션"], ["09", "현장 체크리스트"], ["10", "결론·면책"]];
     return `<div class="dk-page dk-report">
       <div class="dk-pagebar">
@@ -352,8 +356,11 @@ const ReportScreen = {
           <div class="kv-row"><dt>용도지역</dt><dd>${R.zone}</dd></div>
           <div class="kv-row"><dt>토지이용상황</dt><dd>${R.landUse}</dd></div>
           <div class="kv-row"><dt>지형·도로접면</dt><dd>${R.terrain}</dd></div>
+          ${R.road ? `<div class="kv-row"><dt>접한 도로</dt><dd>폭 약 ${R.road.width}m · ${R.road.type} · ${R.road.paved}<small>${R.road.access}</small></dd></div>
+          <div class="kv-row"><dt>큰 도로 · IC</dt><dd class="num">${R.road.main.name} ${UI.km(R.road.main.km)} · ${R.road.ic.name} ${UI.km(R.road.ic.km)}<small>포장 진입로(군도)까지 ${UI.km(R.road.entry.km)}</small></dd></div>` : ""}
           <div class="kv-row"><dt>개별공시지가</dt><dd class="num">${fmt.n(R.official)}원/㎡ <small>${R.officialYear}년 기준</small></dd></div>
         </dl>
+        <a class="text-link accent" href="#rp-road" data-jump="rp-road">도로 접근성 모식도·거리 막대 보기${icon("chev-r")}</a>
         <div><h4 class="h4">인근 주요 시설 <span class="caption">매물 위치 기준 최단 거리</span></h4>
           <ul class="fac-list">${R.facilities.map(f => { const t = TONE.ofItem(items[f.item]); return `<li>
             <span class="fac-ic">${icon(f.icon, "ic-20")}</span><span class="fac-name"><b>${f.type}</b><small>${f.name}</small></span>
@@ -457,7 +464,7 @@ const ReportScreen = {
       <path d="M286 120 C230 118 200 140 150 150" stroke="#fff" stroke-width="4" fill="none"/>
       <path d="M140 82 L204 70 L222 112 L194 140 L132 126 Z" fill="var(--accent-600)" fill-opacity=".14" stroke="var(--accent-600)" stroke-width="2" stroke-dasharray="6 4"/>
       <circle cx="176" cy="104" r="7" fill="var(--accent-600)" stroke="#fff" stroke-width="3"/>
-      <g font-size="13.5" font-weight="600" fill="#3B4452" font-family="Pretendard Variable, sans-serif"><text x="280" y="76" text-anchor="end">시골나그네</text><text x="16" y="188">청일면</text></g>
+      <g font-size="15" font-weight="600" fill="#3B4452" font-family="Pretendard Variable, sans-serif"><text x="280" y="76" text-anchor="end">시골나그네</text><text x="16" y="188">청일면</text></g>
     </svg>`;
   },
 
@@ -466,7 +473,9 @@ const ReportScreen = {
     const wide = !!$(".rp-side", view);
     const nav = $(".rp-nav, .rp-side", view);
     /* PC 는 왼쪽 목차라 24px, 태블릿처럼 목차가 위에 붙는 폭이면 그 높이만큼 */
-    const offset = () => !wide ? 108 : nav.offsetHeight < 120 ? nav.offsetHeight + 16 : 24;
+    const ab = $(".appbar", view);
+    /* 모바일: 앱바 + 섹션 칩 실제 높이 (글씨를 키우면 둘 다 커짐) */
+    const offset = () => !wide ? (ab ? ab.offsetHeight : 56) + nav.offsetHeight + 8 : nav.offsetHeight < 120 ? nav.offsetHeight + 16 : 24;
     const jump = id => {
       const t = $("#" + id, view);
       if (!t) return;
@@ -485,7 +494,7 @@ const ReportScreen = {
     const secs = ["sec-score", "sec-price", "sec-rights", "sec-use", "sec-chapters"].map(id => $("#" + id, view));
     const chips = wide ? $$("[data-spy]", nav) : $$(".chip", nav);
     view.addEventListener("scroll", () => {
-      const vt = view.getBoundingClientRect().top + (wide ? 160 : 130);
+      const vt = view.getBoundingClientRect().top + (wide ? 160 : offset() + 20);
       let idx = 0;
       secs.forEach((s, i) => { if (s.getBoundingClientRect().top <= vt) idx = i; });
       /* 맨 아래까지 내리면 마지막 섹션 */

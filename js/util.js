@@ -104,3 +104,45 @@ function rng(seed) {
   let s = seed * 9301 + 49297;
   return () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
 }
+
+/* ---------- 도로 접근성 (v1.3) ----------
+   tone: 6m 이상 + 포장 = 좋음 / 4m 이상 = 보통 / 4m 미만 · 맹지 = 주의
+   (건축법상 건축하려면 보통 폭 4m 이상 도로에 2m 이상 접해야 함) */
+const ROAD = {
+  tone(r) {
+    if (!r.width) return "risk";
+    if (r.width < 4) return "risk";
+    return r.width >= 6 && r.paved === "포장" ? "good" : "fair";
+  },
+  label: { good: "도로 좋음", fair: "도로 보통", risk: "도로 주의" },
+  /* 목록 카드용 짧은 글: "도로 8m · 포장" / "맹지 · 도로 없음" */
+  short: r => r.width ? `도로 ${r.width}m · ${r.paved}` : "맹지 · 도로 없음",
+  /* 폭 등급 5칸 (0 맹지 · 1 4m 미만 · 2 4~6m · 3 6~8m · 4 8m 이상) */
+  steps: ["맹지", "4m 미만", "4~6m", "6~8m", "8m 이상"],
+  step: r => !r.width ? 0 : r.width < 4 ? 1 : r.width < 6 ? 2 : r.width < 8 ? 3 : 4,
+  /* 이 땅의 도로가 가격에 주는 의미 (쉬운 말) */
+  meaning(r) {
+    const t = ROAD.tone(r);
+    if (!r.width) return "도로가 없어 건축 허가를 받기 어렵고, 되팔 때도 사려는 사람이 적어요. 진입로를 확보할 수 있는지 계약 전에 꼭 확인하세요.";
+    if (t === "risk") return "폭 4m 미만이라 지금 상태로는 건축 허가가 어려울 수 있어요. 도로를 넓히거나 이웃 땅 사용승낙을 받는 비용까지 가격에 넣어 검토하세요.";
+    if (t === "fair") return "건축 기준(폭 4m)은 충족하지만 큰 차량은 드나들기 불편할 수 있어요. 현장에서 실제 도로 폭과 포장 상태를 확인하세요.";
+    return "차량이 쉽게 드나들고 건축 기준(폭 4m)을 넉넉히 충족해요. 같은 지역에서도 시세를 받쳐 주는 조건이에요.";
+  },
+  why: "도로는 땅값을 크게 좌우해요. 집이나 창고를 지으려면 보통 폭 4m 이상 도로에 2m 이상 접해야 하고(건축법), 도로가 좁거나 없으면(맹지) 건축이 어려워 같은 동네라도 시세가 낮게 형성돼요."
+};
+function roadBadge(r, extra = "") {
+  const t = ROAD.tone(r);
+  return `<span class="badge road-badge tone-${t} ${extra}" title="${ROAD.label[t]} · 도로접면 ${esc(r.face)}">${icon("road")}${esc(ROAD.short(r))}</span>`;
+}
+
+/* ---------- 글씨 크기 설정 (보통 / 크게) · localStorage ----------
+   크게 = 루트 글자 112.5% → rem 으로 만든 모든 글자가 함께 커짐. OS·브라우저 글씨 크기 설정 위에 곱해짐 */
+const TextSize = {
+  key: "ll_text_v1",
+  get() { try { return localStorage.getItem(this.key) === "lg" ? "lg" : "md"; } catch (e) { return "md"; } },
+  set(v) {
+    try { localStorage.setItem(this.key, v); } catch (e) {}
+    if (v === "lg") document.documentElement.dataset.text = "lg"; else delete document.documentElement.dataset.text;
+    document.dispatchEvent(new CustomEvent("textsize:change"));
+  }
+};
