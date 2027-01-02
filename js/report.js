@@ -21,7 +21,7 @@ const ReportScreen = {
     const offGrowth = ((tr[tr.length - 1][1] / tr[0][1] - 1) * 100).toFixed(1);
     const cnt = { good: 0, fair: 0, risk: 0 };
     R.signals.forEach(s => cnt[s.tone]++);
-    return { R, total, g, gt, axes, py, mean, officialPy, directAvg, tr, offGrowth, cnt };
+    return { R, total, g, gt, axes, py, mean, officialPy, directAvg, tr, offGrowth, cnt, locked: !Member.is() };
   },
 
   /* ---------- 조각: 모바일 render() 와 PC renderWide() 가 같은 HTML 을 나눠 씀 ---------- */
@@ -79,7 +79,7 @@ const ReportScreen = {
         <div><span>직거래 매물 평균</span><b class="num">${directAvg.toFixed(1)}<small>만원/평</small></b></div>
         <div><span>공시지가</span><b class="num">${(officialPy / 10000).toFixed(1)}<small>만원/평</small></b></div>
       </div>
-      <p class="caption" style="margin:-4px 0 12px">이 토지 추정 평당가는 인근 실거래 평균(${mean.toFixed(1)}만원/평)을 그대로 적용한 값이에요. 이 리포트에는 호가 데이터가 없어요.</p>`,
+      <p class="caption" style="margin:-4px 0 12px">이 토지 추정 = 인근 실거래 평균(${mean.toFixed(1)}만원/평) 그대로 적용. 호가 데이터는 없어요.</p>`,
     scatter: ({ R, py, mean }) => `<div class="card card-pad">
         <h3 class="card-title">${icon("scatter")}인근 실거래 분포</h3>
         <p class="card-sub">면적(평) 대비 평당가 · 점 하나가 거래 1건</p>
@@ -89,7 +89,7 @@ const ReportScreen = {
           <span><i style="background:var(--accent-600)"></i>이 토지 (추정)</span>
           <span><i style="background:none;border-top:1.5px dashed var(--gray-600);border-radius:0;height:0;width:14px"></i>인근 평균</span>
         </div>
-        <p class="insight">${icon("info", "ic-18")}<span>비교 거래 대부분이 <b>300평 이하 소형</b>이에요. 682평 규모에 평균 단가를 그대로 적용하면 추정치가 실제보다 높게 잡힐 수 있어요.</span></p>
+        <p class="insight">${icon("info", "ic-18")}<span><b class="hl-fair">추정치가 높게 잡혔을 수 있어요.</b> 비교 거래 대부분 <b>300평 이하 소형</b> — 682평에 평균 단가를 그대로 쓰면 후하게 나와요.</span></p>
         ${Charts.table(["면적(평)", "평당가(만원)"], R.trades.map(t => [t[0], t[1]]))}
       </div>`,
     trend: ({ tr, offGrowth }, style = "margin-top:12px") => `<div class="card card-pad" style="${style}">
@@ -102,16 +102,22 @@ const ReportScreen = {
         })}</div>
         ${Charts.table(["연도", "공시지가(원/㎡)"], tr.map(t => [t[0], fmt.n(t[1])]))}
       </div>`,
-    rights: ({ R, cnt }) => `<header class="rp-sec-head"><span class="section-eyebrow">RIGHTS</span><h2>권리관계 신호등</h2><p class="num">등기부등본 열람일 ${R.registryDate} 기준</p></header>
+    /* 권리 신호등 (v1.4): 안심 · 확인 필요 · 위험 + 쉬운 말 제목 · 한 줄 뜻, 원래 서류 용어는 작게 */
+    rights: ({ R, cnt }) => `<header class="rp-sec-head"><span class="section-eyebrow">RIGHTS</span><h2>권리 신호등 · 이 땅, 사도 괜찮을까요?</h2><p class="num">등기부등본 ${R.registryDate} 기준 · 어려운 서류 말은 쉬운 말로 바꿨어요</p></header>
       <div class="card">
-        <div class="signal-sum">
-          ${["risk", "fair", "good"].filter(t => cnt[t]).map(t => `<span class="tone-${t}"><i>${icon(TONE.icon[t], "ic-16")}</i>${TONE.label[t]} <b class="num">${cnt[t]}</b></span>`).join("")}
-        </div>
+        <ul class="rights-legend" aria-label="신호 뜻">
+          ${["good", "fair", "risk"].map(t => `<li class="tone-${t}"><span class="light" aria-hidden="true">${icon(RIGHTS.icon[t], "ic-18")}</span><span class="rl-text"><b>${RIGHTS.label[t]}</b><span>${RIGHTS.mean[t]}</span></span><em class="num">${cnt[t] ? `${cnt[t]}건` : "없음"}</em></li>`).join("")}
+        </ul>
         <ul class="signals">
           ${R.signals.map(s => `<li class="signal tone-${s.tone}">
-            <span class="light" aria-hidden="true">${icon(TONE.icon[s.tone], "ic-18")}</span>
-            <div><b>${s.title}</b><p>${s.value}</p>${s.action ? `<p class="signal-action">${icon("arrow-r", "ic-16")}${s.action}</p>` : ""}</div>
-            <span class="signal-state">${TONE.label[s.tone]}</span>
+            <span class="light" aria-hidden="true">${icon(RIGHTS.icon[s.tone], "ic-18")}</span>
+            <div>
+              <p class="signal-top"><span class="signal-state">${RIGHTS.label[s.tone]}</span><b>${s.title}</b></p>
+              <p class="signal-say">${s.say}</p>
+              <p>${s.value}</p>
+              ${s.action ? `<p class="signal-action">${icon("arrow-r", "ic-16")}${s.action}</p>` : ""}
+              <p class="signal-term">서류 용어 · ${s.term}</p>
+            </div>
           </li>`).join("")}
         </ul>
       </div>`,
@@ -134,9 +140,23 @@ const ReportScreen = {
       <div class="rp-actions-inline">
         <button class="btn btn-secondary btn-block" data-expand-all>${icon("chev-d", "ic-18")}<span>모든 챕터 펼치기</span></button>
       </div>`,
+    /* 멤버십 잠금 (v1.4): 비회원은 4축 평가까지만 또렷하게, 아래는 흐리게·회색 + 자물쇠 카드 */
+    lock: (c, html) => !c.locked ? html : `<div class="pw-zone" id="pw-zone">
+      <div class="pw-blur" inert aria-hidden="true">${html}</div>
+      <div class="pw-card card" role="region" aria-label="멤버십 회원 전용">
+        <span class="pw-lock">${icon("lock")}</span>
+        <h2>여기부터는 <b class="hl-key">멤버십 회원</b> 전용이에요</h2>
+        <ul class="pw-inside">
+          ${[["trending", "시세는 적정한지", "실거래 20건 비교"], ["shield", "권리 신호등", "빚·압류 한눈에"], ["road", "도로·활용", "뭘 지을 수 있는지"], ["calc", "세금 계산", "5년 순수익까지"], ["check", "현장 체크리스트", "24개 항목"]]
+            .map(([i, t, d]) => `<li>${icon(i, "ic-20")}<span><b>${t}</b><small>${d}</small></span></li>`).join("")}
+        </ul>
+        <button class="btn btn-primary btn-lg btn-block" data-pw-open>${icon("crown", "ic-20")}멤버십으로 전체 보기</button>
+        <p class="caption">월 ${fmt.n(Member.price)}원 · 시제품이라 실제 결제는 일어나지 않아요</p>
+      </div>
+    </div>`,
     foot: ({ R }) => `<footer class="rp-foot">
       <p class="rp-wm">${icon("sprout", "ic-16")}땅앤땅 AI · ${R.id}</p>
-      <p>본 리포트는 AI 분석과 공공데이터 기반 참고 자료이며 감정평가가 아닙니다. 최종 판단 전 전문가 상담을 권장합니다. © 2026 땅앤땅</p>
+      <p>AI·공공데이터 기반 참고 자료예요. 감정평가 아님. 최종 판단 전 전문가 상담을 권해요. © 2026 땅앤땅</p>
     </footer>`
   },
 
@@ -157,7 +177,7 @@ const ReportScreen = {
     <nav class="rp-nav" aria-label="리포트 섹션">
       <div class="chip-row">
         ${[["sec-score", "4축 점수"], ["sec-price", "시세"], ["sec-rights", "권리"], ["sec-use", "도로·활용"], ["sec-chapters", "10챕터"]]
-          .map(([id, t], i) => `<a class="chip ${i === 0 ? "is-active" : ""}" href="#${id}" data-jump="${id}">${t}</a>`).join("")}
+          .map(([id, t], i) => `<a class="chip ${i === 0 ? "is-active" : ""}" href="#${id}" data-jump="${id}">${i && c.locked ? icon("lock") : ""}${t}</a>`).join("")}
       </div>
     </nav>
 
@@ -168,8 +188,8 @@ const ReportScreen = {
       ${P.axisList(c)}
     </section>
 
-    <!-- ③ 시세 -->
-    <section class="rp-sec" id="sec-price">
+    <!-- ③ 시세 (비회원: 여기부터 흐리게 + 자물쇠) -->
+    ${P.lock(c, `<section class="rp-sec" id="sec-price">
       ${P.priceHead(c)}
       ${P.priceTrio(c)}
       ${P.scatter(c)}
@@ -189,13 +209,15 @@ const ReportScreen = {
     <!-- ⑥ 10개 챕터 -->
     <section class="rp-sec" id="sec-chapters">
       ${P.chapters(c)}
-    </section>
+    </section>`)}
 
     ${P.foot(c)}
 
     <div class="cta-bar">
-      <button class="btn btn-secondary btn-lg" data-toast="PDF 저장: 시제품에서는 실제 파일이 만들어지지 않아요">${icon("download", "ic-20")}PDF 저장</button>
-      <button class="btn btn-primary btn-lg" data-consult>${icon("chat", "ic-20")}전문가 상담</button>
+      ${c.locked ? `<button class="btn btn-secondary btn-lg" data-pw-open>${icon("lock", "ic-20")}PDF 저장</button>
+      <button class="btn btn-primary btn-lg" data-pw-open>${icon("crown", "ic-20")}전체 리포트 보기</button>`
+      : `<button class="btn btn-secondary btn-lg" data-toast="PDF 저장: 시제품에서는 실제 파일이 만들어지지 않아요">${icon("download", "ic-20")}PDF 저장</button>
+      <button class="btn btn-primary btn-lg" data-consult>${icon("chat", "ic-20")}전문가 상담</button>`}
     </div>`;
   },
 
@@ -203,15 +225,17 @@ const ReportScreen = {
   renderWide() {
     const c = this.ctx(), P = this.p, R = c.R;
     const secs = [["sec-score", "4축 점수", "target"], ["sec-price", "시세", "trending"], ["sec-rights", "권리관계", "shield"], ["sec-use", "도로·활용", "road"], ["sec-chapters", "전체 10챕터", "file"]];
-    const chs = [["01", "종합 요약"], ["02", "점수 분석"], ["03", "입지·주변 환경"], ["04", "가격 수준"], ["05", "거래 동향"], ["06", "권리·공부 검증"], ["07", "활용 가능성"], ["08", "세금 시뮬레이션"], ["09", "현장 체크리스트"], ["10", "결론·면책"]];
+    const chs = [["01", "종합 요약"], ["02", "점수 분석"], ["03", "입지·주변 환경"], ["04", "가격 수준"], ["05", "거래 동향"], ["06", "권리·서류 확인"], ["07", "활용 가능성"], ["08", "세금 시뮬레이션"], ["09", "현장 체크리스트"], ["10", "결론·면책"]];
     return `<div class="dk-page dk-report">
       <div class="dk-pagebar">
         <button class="btn btn-ghost dk-back" data-back>${icon("chev-l", "ic-18")}뒤로</button>
         <nav class="dk-crumb" aria-label="현재 위치"><a href="#/ai">AI 진단</a>${icon("chev-r", "ic-16")}<span aria-current="page">AI 토지진단 리포트 <span class="num">${R.id}</span></span></nav>
         <div class="dk-pagebar-actions">
           <button class="btn btn-secondary" data-toast="공유 링크를 복사했어요 (시제품)">${icon("share", "ic-18")}공유</button>
-          <button class="btn btn-secondary" data-toast="PDF 저장: 시제품에서는 실제 파일이 만들어지지 않아요">${icon("download", "ic-18")}PDF 저장</button>
-          <button class="btn btn-primary" data-consult>${icon("chat", "ic-18")}전문가 상담</button>
+          ${c.locked ? `<button class="btn btn-secondary" data-pw-open>${icon("lock", "ic-18")}PDF 저장</button>
+          <button class="btn btn-primary" data-pw-open>${icon("crown", "ic-18")}전체 리포트 보기</button>`
+          : `<button class="btn btn-secondary" data-toast="PDF 저장: 시제품에서는 실제 파일이 만들어지지 않아요">${icon("download", "ic-18")}PDF 저장</button>
+          <button class="btn btn-primary" data-consult>${icon("chat", "ic-18")}전문가 상담</button>`}
         </div>
       </div>
 
@@ -234,7 +258,7 @@ const ReportScreen = {
         <nav class="rp-side" aria-label="리포트 목차">
           <p class="rp-side-title">목차</p>
           <ul class="rp-side-secs">
-            ${secs.map(([id, t, ic], i) => `<li><a href="#${id}" data-jump="${id}" data-spy="${id}" class="${i === 0 ? "is-active" : ""}">${icon(ic, "ic-18")}${t}</a></li>`).join("")}
+            ${secs.map(([id, t, ic], i) => `<li><a href="#${id}" data-jump="${id}" data-spy="${id}" class="${i === 0 ? "is-active" : ""}">${icon(ic, "ic-18")}${t}${i && c.locked ? icon("lock", "ic-16 rp-side-lock") : ""}</a></li>`).join("")}
           </ul>
           <p class="rp-side-title">10챕터 바로가기</p>
           <ol class="rp-side-chs">
@@ -248,7 +272,7 @@ const ReportScreen = {
             ${P.axisList(c)}
           </section>
 
-          <section class="rp-sec" id="sec-price">
+          ${P.lock(c, `<section class="rp-sec" id="sec-price">
             ${P.priceHead(c)}
             ${P.priceTrio(c)}
             <div class="dk-2col">
@@ -267,7 +291,7 @@ const ReportScreen = {
 
           <section class="rp-sec" id="sec-chapters">
             ${P.chapters({ ...c, wide: true })}
-          </section>
+          </section>`)}
 
           ${P.foot(c)}
         </div>
@@ -317,7 +341,7 @@ const ReportScreen = {
       "03": kt(`${near.type} ${near.km}km`),
       "04": kt(`추정 ${R.estPerPy.toFixed(1)}만원/평`),
       "05": `<span class="badge tone-good num">${icon("arrow-up")}+${mg}%</span>`,
-      "06": liens ? toneBadge("risk", `주의 ${liens}`, "num") : toneBadge("good", "이상 없음"),
+      "06": liens ? toneBadge("risk", `${RIGHTS.label.risk} ${liens}`, "num") : toneBadge("good", RIGHTS.label.good),
       "07": useBadge(R.useOverall),
       "08": kt(`순수익 ${fmt.man(net)}`),
       "09": kt(`<b data-ck-key>0</b> / ${ckTotal} 확인`),
@@ -348,7 +372,7 @@ const ReportScreen = {
 
       acc("03", "입지·주변 환경", "위치 · 필지 기본 정보 · 인근 시설 · 인근 직거래", `
         <div class="loc-map">${this.locMap()}<span class="loc-coord num">위도 ${R.lat}, 경도 ${R.lng}</span></div>
-        <p class="caption">${icon("info", "ic-16")}필지 경계(점선)는 시제품용 예시입니다. 실제 서비스에서는 연속지적도 경계를 표시합니다.</p>
+        <p class="caption">${icon("info", "ic-16")}점선 경계는 시제품 예시예요. 실제 서비스는 연속지적도 경계를 써요.</p>
         <dl class="kv">
           <div class="kv-row"><dt>PNU</dt><dd class="num">${R.pnu}</dd></div>
           <div class="kv-row"><dt>소재지</dt><dd>${R.addr}</dd></div>
@@ -379,7 +403,7 @@ const ReportScreen = {
             { label: "인근 실거래 평균", value: Math.round(m.mean * 10000), text: fmt.won(Math.round(m.mean * 10000)) },
             { label: "이 토지 추정 (실거래 평균 적용)", value: R.estPerPy * 10000, text: fmt.won(R.estPerPy * 10000), hl: true }
           ], 320000)}
-          <p class="caption" style="margin-top:8px">직거래 매물 평균은 인근 직거래 3건의 평당가 평균이에요. 호가 데이터는 없어서 비교에서 뺐어요. 실거래 평균과 공시지가 차이는 <b class="num">${fmt.won(Math.round(m.mean * 10000) - m.officialPy)}</b>입니다.</p>
+          <p class="caption" style="margin-top:8px">직거래 매물 평균은 인근 직거래 3건의 평당가 평균이에요. 호가 데이터는 없어서 비교에서 뺐어요. 실거래 평균 − 공시지가 = <b class="num">${fmt.won(Math.round(m.mean * 10000) - m.officialPy)}</b>.</p>
         </div>`),
 
       acc("05", "시세 분석 ② 거래 동향", "지역 평당가 월별 추이", `
@@ -393,11 +417,11 @@ const ReportScreen = {
         </div>
         <a class="text-link accent" href="#sec-price" data-jump="sec-price">인근 실거래 산점도 보기${icon("chev-r")}</a>`),
 
-      acc("06", "권리·공부 검증", "등기부 · 토지대장 대조 · 건축물", `
+      acc("06", "권리·서류 확인", "빚(등기부) · 서류 대조 · 건물", `
         <div class="quote">${R.rightsNote}</div>
-        <div><h4 class="h4">을구 — 소유권 외 권리 <span class="badge tone-risk">${icon("alert")}주의</span></h4>
+        <div><h4 class="h4">땅에 걸린 빚 (을구) <span class="badge tone-risk">${icon("alert")}${RIGHTS.label.risk}</span></h4>
           <ul class="reg-list">${R.registry.map(r => `<li class="${r.cancelled ? "is-cancelled" : ""}">
-            <div class="reg-top"><span class="num">순위 ${r.rank}</span><b>${r.purpose}</b>${r.cancelled ? `<span class="badge tone-good">${icon("check")}말소</span>` : `<span class="badge solid tone-risk">${icon("alert")}주의 · 유효</span>`}</div>
+            <div class="reg-top"><span class="num">순위 ${r.rank}</span><b>${r.purpose}</b>${r.cancelled ? `<span class="badge tone-good">${icon("check")}다 갚음(말소)</span>` : `<span class="badge solid tone-risk">${icon("alert")}${RIGHTS.label.risk} · 아직 남음</span>`}</div>
             <dl><div><dt>권리자</dt><dd>${r.holder}</dd></div><div><dt>채권최고액</dt><dd class="num">${fmt.man(r.amount)}</dd></div><div><dt>접수일</dt><dd class="num">${r.date}</dd></div></dl>
           </li>`).join("")}</ul>
           <div class="tag-wrap" style="margin-top:8px"><span class="badge badge-accent">소유자 ${R.owner.count}명</span><span class="badge">${R.owner.name} · ${R.owner.type}</span><span class="badge">압류·가압류·가처분 없음</span></div>
@@ -411,7 +435,7 @@ const ReportScreen = {
         <div><h4 class="h4">토지 표시 변동 이력</h4>
           <ol class="timeline">${R.landHistory.map(h => `<li><span class="num">${h.date}</span><b class="num">임야 · ${fmt.m2(h.area)}</b><p>${h.note}</p></li>`).join("")}</ol>
         </div>
-        <div><h4 class="h4">건축물 현황 <span class="badge">건물 없음</span></h4><p class="body-s">건축물대장이 확인되지 않습니다 — 지상 건물이 등재되지 않은 토지(나대지)로 추정됩니다.</p></div>`),
+        <div><h4 class="h4">건축물 현황 <span class="badge">건물 없음</span></h4><p class="body-s"><b class="hl-good">등록된 건물 없음</b> — 빈 땅(나대지)으로 보여요. 철거 비용 걱정 없음.</p></div>`),
 
       acc("07", "활용 가능성", "필수 인허가 · 주의사항", `
         <div><h4 class="h4">필수 인허가·요건</h4><ol class="num-list">${R.permits.map(p => `<li>${p}</li>`).join("")}</ol></div>
@@ -434,7 +458,7 @@ const ReportScreen = {
           <div class="kv-row"><dt>양도세</dt><dd class="num">${fmt.man(cgt)}</dd></div>
           <div class="kv-row total"><dt>5년 순수익 (추정)</dt><dd class="num">${fmt.man(net)}</dd></div>
         </dl>
-        <p class="caption">비사업용 토지로 가정해 양도세에 10%p 가산을 적용했어요(사업용 인정 시 기본세율). 실제 세금은 다른 부동산 합산·감면 조건에 따라 달라집니다.</p>`),
+        <p class="caption">비사업용 토지로 가정해 양도세에 10%p 가산을 적용했어요(사업용 인정 시 기본세율). 실제 세금은 다른 부동산 합산·감면 조건에 따라 달라져요.</p>`),
 
       acc("09", "현장 확인 체크리스트", `서류로 알기 어려운 ${ckTotal}개 항목`, `
         <div class="ck-progress"><div><b class="num" data-ck-count>0</b><span class="num"> / ${ckTotal} 확인</span></div><div class="ck-bar"><i data-ck-bar style="width:0%"></i></div></div>
@@ -476,14 +500,18 @@ const ReportScreen = {
     const ab = $(".appbar", view);
     /* 모바일: 앱바 + 섹션 칩 실제 높이 (글씨를 키우면 둘 다 커짐) */
     const offset = () => !wide ? (ab ? ab.offsetHeight : 56) + nav.offsetHeight + 8 : nav.offsetHeight < 120 ? nav.offsetHeight + 16 : 24;
+    const zone = $("#pw-zone", view);
     const jump = id => {
-      const t = $("#" + id, view);
+      let t = $("#" + id, view);
       if (!t) return;
+      /* 비회원: 잠긴 곳으로 가는 링크는 자물쇠 카드로 */
+      if (zone && zone.contains(t)) t = zone;
       const top = t.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop - offset();
       view.scrollTo({ top, behavior: "smooth" });
     };
     view.addEventListener("click", e => {
       const ch = e.target.closest("[data-chapter]");
+      if (ch && zone) { e.preventDefault(); jump(ch.dataset.chapter); return; }
       if (ch) { e.preventDefault(); const d = $("#" + ch.dataset.chapter, view); d.open = true; jump(ch.dataset.chapter); $("summary", d).focus({ preventScroll: true }); return; }
       const a = e.target.closest("[data-jump]");
       if (!a) return;
@@ -491,7 +519,7 @@ const ReportScreen = {
       jump(a.dataset.jump);
     });
     /* 스크롤 위치에 따라 섹션 칩(목차) 활성화 */
-    const secs = ["sec-score", "sec-price", "sec-rights", "sec-use", "sec-chapters"].map(id => $("#" + id, view));
+    const secs = ["sec-score", "sec-price", "sec-rights", "sec-use", "sec-chapters"].map(id => { const el = $("#" + id, view); return zone && zone.contains(el) ? zone : el; });
     const chips = wide ? $$("[data-spy]", nav) : $$(".chip", nav);
     view.addEventListener("scroll", () => {
       const vt = view.getBoundingClientRect().top + (wide ? 160 : offset() + 20);
@@ -499,6 +527,7 @@ const ReportScreen = {
       secs.forEach((s, i) => { if (s.getBoundingClientRect().top <= vt) idx = i; });
       /* 맨 아래까지 내리면 마지막 섹션 */
       if (wide && view.scrollTop + view.clientHeight >= view.scrollHeight - 4) idx = secs.length - 1;
+      if (zone && idx > 0) idx = 1; /* 비회원: 잠긴 곳은 첫 잠금 칩 하나만 표시 */
       chips.forEach((c, i) => { c.classList.toggle("is-active", i === idx); if (wide) { if (i === idx) c.setAttribute("aria-current", "true"); else c.removeAttribute("aria-current"); } });
       if (!wide) nav.classList.toggle("is-stuck", nav.getBoundingClientRect().top - view.getBoundingClientRect().top <= 57);
     }, { passive: true });
@@ -520,7 +549,18 @@ const ReportScreen = {
       const ck = $("[data-ck-key]", view);
       if (ck) ck.textContent = n;
     }));
-    $("[data-consult]", view).addEventListener("click", () => UI.sheet({
+    /* 비회원: 자물쇠 카드가 화면에 들어오면 한 번 안내 팝업 (‘다음에 결제할게요’로 닫기) */
+    if (zone && window.IntersectionObserver) {
+      const card = $(".pw-card", view);
+      const io = new IntersectionObserver(es => {
+        if (es.some(x => x.isIntersecting) && card.isConnected) { io.disconnect(); if (!$("#overlay-root .overlay")) Paywall.popup(); }
+      }, { root: view, threshold: 0.35 });
+      io.observe(card);
+    }
+    /* 잠금 버튼 (하단 바는 화면 밖 device 로 옮겨지므로 요소에 직접 연결) */
+    $$("[data-pw-open]", view).forEach(b => b.addEventListener("click", e => { e.preventDefault(); Paywall.popup(); }));
+    const consult = $("[data-consult]", view);
+    if (consult) consult.addEventListener("click", () => UI.sheet({
       title: "전문가 상담 신청",
       body: `<p class="muted" style="margin-bottom:16px">이 리포트를 바탕으로 상담할 분야를 골라 주세요.</p>
         <div class="radio-list" role="radiogroup" aria-label="상담 분야">

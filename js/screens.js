@@ -5,11 +5,12 @@
 const State = {
   q: "",
   sort: "latest",
-  filters: { jimok: "전체", area: "전체", price: "전체", region: "전체", road: "전체" },
+  filters: {}, /* FILTERS 정의에서 채움 (모두 "전체") */
   aiPrefill: "",
   mapSelected: null,
   compare: [1, 2],
-  noticeClosed: false
+  noticeClosed: false,
+  folder: "all" /* 관심 화면에서 보고 있는 폴더 */
 };
 
 const FILTERS = [
@@ -19,11 +20,23 @@ const FILTERS = [
   { key: "price", name: "가격", opts: ["전체", "1억 미만", "1~3억", "3억 이상"],
     test: (l, v) => v === "1억 미만" ? l.price < 10000 : v === "1~3억" ? l.price >= 10000 && l.price < 30000 : l.price >= 30000 },
   { key: "region", name: "지역", opts: ["전체", "경기", "강원", "충청", "경상", "전라"], test: (l, v) => l.region === v },
-  /* v1.3 도로 조건: 도로 폭은 건축 가능 여부·땅값에 직접 영향 */
-  { key: "road", name: "도로 조건", opts: ["전체", "도로 6m 이상", "도로 4m 이상", "맹지 제외"],
-    help: "집·창고를 지으려면 보통 폭 4m 이상 도로에 접해야 해요. 맹지는 접한 도로가 없는 땅이에요.",
-    test: (l, v) => v === "도로 6m 이상" ? l.road.width >= 6 : v === "도로 4m 이상" ? l.road.width >= 4 : l.road.width > 0 }
+  /* v1.4 도로 조건 세부: 한 가지만 고르는 3묶음(폭·포장·큰길 거리) + 여러 개 고를 수 있는 추가 조건 3개.
+     toggle 필터 값은 "전체"(끔) / "on"(켬) */
+  { key: "roadWidth", group: "road", name: "도로 폭", opts: ["전체", "4m 미만", "4~8m", "8m 이상"],
+    test: (l, v) => { const w = l.road.width; return v === "4m 미만" ? w > 0 && w < 4 : v === "4~8m" ? w >= 4 && w < 8 : w >= 8; } },
+  { key: "roadPaved", group: "road", name: "포장", opts: ["전체", "포장 도로", "비포장·일부 포장"],
+    test: (l, v) => v === "포장 도로" ? l.road.paved === "포장" : l.road.paved === "비포장" || l.road.paved === "일부 포장" },
+  { key: "roadMain", group: "road", name: "큰길까지 거리", opts: ["전체", "1km 이내", "2km 이내", "3km 이내"],
+    test: (l, v) => l.road.main.km <= parseFloat(v) },
+  { key: "noBlind", group: "road", toggle: true, name: "맹지 제외", desc: "도로 없는 땅 빼기", test: l => l.road.width > 0 },
+  { key: "car", group: "road", toggle: true, name: "차량 진입 가능", desc: "승용차가 땅 앞까지", test: l => !!l.road.car },
+  { key: "corner", group: "road", toggle: true, name: "코너·2면 도로", desc: "두 면이 도로에 붙은 땅", test: l => l.road.sides >= 2 }
 ];
+const ROAD_HELP = "집·창고를 지으려면 보통 폭 4m 이상 도로에 접해야 해요. 맹지는 접한 도로가 없는 땅이에요.";
+FILTERS.forEach(f => { State.filters[f.key] = "전체"; });
+/* 칩·안내 문장에 쓰는 짧은 이름 */
+const filterText = f => { const v = State.filters[f.key]; return f.toggle ? f.name : f.key === "roadWidth" ? `도로 ${v}` : f.key === "roadMain" ? `큰길 ${v}` : v; };
+const roadOn = (filters = State.filters) => FILTERS.filter(f => f.group === "road" && filters[f.key] !== "전체");
 const SORTS = [
   { key: "latest", name: "최신 등록순", fn: (a, b) => b.updated.localeCompare(a.updated) },
   { key: "priceAsc", name: "낮은 가격순", fn: (a, b) => a.price - b.price },
@@ -60,10 +73,11 @@ function listHeader(mode) {
     </form>
     <div class="chip-row filter-chips" style="padding-left:0;padding-right:0">
       <button class="chip icon-only ${n ? "has-count is-active" : ""}" data-filter="all" aria-label="전체 필터${n ? ` (${n}개 적용됨)` : ""}">${icon("sliders")}${n ? `<span class="count">${n}</span>` : ""}</button>
-      ${FILTERS.map(f => {
+      ${FILTERS.filter(f => !f.group).map(f => {
         const v = State.filters[f.key], on = v !== "전체";
         return `<button class="chip ${on ? "is-active" : ""}" data-filter="${f.key}" aria-haspopup="dialog">${on ? v : f.name}${icon("chev-d")}</button>`;
       }).join("")}
+      ${(() => { const r = roadOn(); return `<button class="chip ${r.length ? "is-active" : ""}" data-filter="road" aria-haspopup="dialog">${icon("road")}${r.length === 1 ? filterText(r[0]) : r.length ? `도로 조건 ${r.length}` : "도로 조건"}${icon("chev-d")}</button>`; })()}
     </div>
   </div>`;
 }
@@ -76,38 +90,67 @@ function bindListHeader(view, rerender) {
   $$("[data-filter]", view).forEach(b => b.addEventListener("click", () => openFilterSheet(b.dataset.filter, rerender)));
 }
 
-function openFilterSheet(focusKey, onApply) {
-  const draft = { ...State.filters };
-  const count = () => filterListings(draft).length;
-  const body = FILTERS.map(f => `<div class="sheet-group" id="fg-${f.key}">
-      <h3>${f.name}${f.key === "area" ? "<small>1평 = 3.3058㎡</small>" : ""}</h3>
-      ${f.help ? `<p class="sheet-help">${icon("info", "ic-16")}${f.help}</p>` : ""}
-      <div class="opt-grid" role="group" aria-label="${f.name}">
-        ${f.opts.map(o => `<button class="opt" data-k="${f.key}" data-v="${o}" aria-pressed="${draft[f.key] === o}">${o}</button>`).join("")}
-      </div></div>`).join("");
+/* 필터 시트 (매물 화면 · 홈 검색 공용)
+   opts.search = true → 맨 위에 검색어 칸 (홈 검색창을 누르면 이 시트가 열림) */
+function openFilterSheet(focusKey, onApply, opts = {}) {
+  const draft = opts.fresh ? Object.fromEntries(FILTERS.map(f => [f.key, "전체"])) : { ...State.filters };
+  let dq = opts.fresh ? "" : State.q;
+  const count = (d = draft) => filterListings(d, dq).length;
+  const opt = (f, o) => {
+    const n = o === "전체" ? "" : count({ ...draft, [f.key]: o });
+    return `<button type="button" class="opt" data-k="${f.key}" data-v="${o}" aria-pressed="${draft[f.key] === o}">${o}${o === "전체" ? "" : `<span class="opt-n num" data-n>${n}</span>`}</button>`;
+  };
+  const group = f => `<div class="opt-grid" role="group" aria-label="${f.name}">${f.opts.map(o => opt(f, o)).join("")}</div>`;
+  const plain = FILTERS.filter(f => !f.group), road = FILTERS.filter(f => f.group === "road");
+  const body = (opts.search ? `<div class="sheet-group sheet-search-group" id="fg-q">
+      <h3><label for="fs-q">어디를 찾으세요?</label></h3>
+      <div class="search compact">${icon("search", "ic-20")}<input id="fs-q" type="search" placeholder="지역, 지번, 매물번호 (예: 횡성)" value="${esc(dq)}" enterkeyhint="search"></div>
+      <p class="sheet-help">${icon("info", "ic-16")}검색어 없이 아래 조건만 골라도 돼요</p>
+    </div>` : "") +
+    plain.map(f => `<div class="sheet-group" id="fg-${f.key}">
+      <h3>${f.name}${f.key === "area" ? "<small>1평 = 3.3058㎡</small>" : ""}</h3>${group(f)}</div>`).join("") +
+    `<div class="sheet-group" id="fg-road">
+      <h3>${icon("road", "ic-20")}도로 조건</h3>
+      <p class="sheet-help">${icon("info", "ic-16")}${ROAD_HELP}</p>
+      ${road.filter(f => !f.toggle).map(f => `<h4 class="sheet-sub">${f.name}</h4>${group(f)}`).join("")}
+      <h4 class="sheet-sub">더 고르기 <small>여러 개 골라도 돼요</small></h4>
+      <div class="opt-grid opt-toggles" role="group" aria-label="도로 추가 조건">
+        ${road.filter(f => f.toggle).map(f => `<button type="button" class="opt opt-toggle" data-k="${f.key}" data-toggle aria-pressed="${draft[f.key] === "on"}"><span class="opt-check" aria-hidden="true">${icon("check", "ic-16")}</span><span><b>${f.name}</b><small>${f.desc}</small></span><span class="opt-n num" data-n></span></button>`).join("")}
+      </div>
+    </div>`;
   UI.sheet({
-    title: "필터", body,
-    foot: `<button class="btn btn-secondary btn-lg" data-reset style="flex:0 0 112px">${icon("refresh", "ic-18")}초기화</button>
+    title: opts.title || "필터", label: opts.title || "필터", body, cls: opts.search ? "sheet-tall" : "",
+    foot: `<button class="btn btn-secondary btn-lg" data-reset style="flex:0 0 auto">${icon("refresh", "ic-18")}초기화</button>
            <button class="btn btn-primary btn-lg" data-apply style="flex:1"></button>`,
     onMount(el, close) {
       const upd = () => {
-        $$(".opt", el).forEach(o => o.setAttribute("aria-pressed", draft[o.dataset.k] === o.dataset.v));
+        $$(".opt", el).forEach(o => {
+          const k = o.dataset.k, tog = o.hasAttribute("data-toggle");
+          o.setAttribute("aria-pressed", tog ? draft[k] === "on" : draft[k] === o.dataset.v);
+          const nEl = $("[data-n]", o);
+          if (nEl) { const n = count({ ...draft, [k]: tog ? "on" : o.dataset.v }); nEl.textContent = n; o.classList.toggle("is-zero", !n); }
+        });
         const c = count();
         const ap = $("[data-apply]", el);
         ap.textContent = c ? `매물 ${c}건 보기` : "조건에 맞는 매물이 없어요";
         ap.disabled = !c;
       };
+      const apply = () => { if (!count()) return; FILTERS.forEach(f => State.filters[f.key] = draft[f.key]); State.q = dq.trim(); close(false); onApply(); };
       el.addEventListener("click", e => {
         const o = e.target.closest(".opt");
-        if (o) { draft[o.dataset.k] = o.dataset.v; upd(); }
-        if (e.target.closest("[data-reset]")) { FILTERS.forEach(f => draft[f.key] = "전체"); upd(); }
-        if (e.target.closest("[data-apply]")) { State.filters = draft; close(); onApply(); }
+        if (o) { const k = o.dataset.k; draft[k] = o.hasAttribute("data-toggle") ? (draft[k] === "on" ? "전체" : "on") : o.dataset.v; upd(); }
+        if (e.target.closest("[data-reset]")) { FILTERS.forEach(f => draft[f.key] = "전체"); dq = ""; const qi = $("#fs-q", el); if (qi) qi.value = ""; upd(); }
+        if (e.target.closest("[data-apply]")) apply();
       });
+      const qi = $("#fs-q", el);
+      if (qi) {
+        qi.addEventListener("input", () => { dq = qi.value; upd(); });
+        qi.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); apply(); } });
+      }
       upd();
       if (focusKey && focusKey !== "all") {
         const g = $(`#fg-${focusKey}`, el);
-        setTimeout(() => g.scrollIntoView({ block: "start" }), 60);
-        g.classList.add("is-focus");
+        if (g) { setTimeout(() => g.scrollIntoView({ block: "start" }), 60); g.classList.add("is-focus"); }
       }
     }
   });
@@ -134,14 +177,12 @@ const HomeScreen = {
     <section class="home-hero">
       <h1>어떤 땅을 찾고 계세요?</h1>
       <p>전국 228개 시·군 토지 매물과 AI 진단을 한 곳에서</p>
-      <form class="search" data-home-search role="search">
-        ${icon("search")}
-        <label for="home-q" class="sr-only">매물 검색</label>
-        <input id="home-q" type="search" placeholder="지역, 지번, 매물번호 검색" enterkeyhint="search">
-        <button class="btn btn-navy" type="submit">검색</button>
-      </form>
+<button type="button" class="search search-btn" data-home-search aria-haspopup="dialog">
+            ${icon("search")}<span class="search-ph">지역, 지번, 매물번호 검색</span><span class="btn btn-navy" aria-hidden="true">검색</span>
+          </button>
+          <p class="search-note">${icon("sliders", "ic-16")}지목·가격·도로 조건도 함께 골라요</p>
       <div class="quick-chips chip-row" style="padding:0">
-        ${[["임야", { jimok: "임야" }], ["전·답", { jimok: "전" }], ["대지", { jimok: "대" }], ["1억 미만", { price: "1억 미만" }], ["도로 4m 이상", { road: "도로 4m 이상" }], ["강원", { region: "강원" }], ["경기", { region: "경기" }]]
+        ${[["임야", { jimok: "임야" }], ["전·답", { jimok: "전" }], ["대지", { jimok: "대" }], ["1억 미만", { price: "1억 미만" }], ["차량 진입 가능", { car: "on" }], ["강원", { region: "강원" }], ["경기", { region: "경기" }]]
           .map(([t, f]) => `<button class="chip" data-quick='${JSON.stringify(f)}'>${t}</button>`).join("")}
       </div>
     </section>
@@ -224,15 +265,13 @@ const HomeScreen = {
           <span class="dk-eyebrow">${icon("sprout", "ic-16")}토지 직거래 · AI 토지진단</span>
           <h1>어떤 땅을 찾고 계세요?</h1>
           <p>전국 228개 시·군 토지 매물과 AI 진단을 한 곳에서</p>
-          <form class="search dk-search-xl" data-home-search role="search">
-            ${icon("search")}
-            <label for="home-q" class="sr-only">매물 검색</label>
-            <input id="home-q" type="search" placeholder="지역, 지번, 매물번호 검색" enterkeyhint="search">
-            <button class="btn btn-navy" type="submit">검색</button>
-          </form>
+<button type="button" class="search search-btn dk-search-xl" data-home-search aria-haspopup="dialog">
+            ${icon("search")}<span class="search-ph">지역, 지번, 매물번호 검색</span><span class="btn btn-navy" aria-hidden="true">검색</span>
+          </button>
+          <p class="search-note">${icon("sliders", "ic-16")}지목·가격·도로 조건도 함께 골라요</p>
           <div class="quick-chips dk-quick">
             <span class="dk-quick-label">빠른 찾기</span>
-            ${[["임야", { jimok: "임야" }], ["전·답", { jimok: "전" }], ["대지", { jimok: "대" }], ["1억 미만", { price: "1억 미만" }], ["도로 4m 이상", { road: "도로 4m 이상" }], ["강원", { region: "강원" }], ["경기", { region: "경기" }]]
+            ${[["임야", { jimok: "임야" }], ["전·답", { jimok: "전" }], ["대지", { jimok: "대" }], ["1억 미만", { price: "1억 미만" }], ["차량 진입 가능", { car: "on" }], ["강원", { region: "강원" }], ["경기", { region: "경기" }]]
               .map(([t, f]) => `<button class="chip" data-quick='${JSON.stringify(f)}'>${t}</button>`).join("")}
           </div>
           <div class="stats dk-stats">
@@ -308,9 +347,8 @@ const HomeScreen = {
     ${wideFooter()}`;
   },
   mount(view) {
-    $("[data-home-search]", view).addEventListener("submit", e => {
-      e.preventDefault(); resetFilters(); State.q = $("#home-q", view).value.trim(); location.hash = "#/list";
-    });
+    /* 홈 검색창: 누르면 매물 화면과 같은 필터(도로 조건 포함) + 검색어 칸이 열림 → 적용하면 매물 목록 */
+    $("[data-home-search]", view).addEventListener("click", () => openFilterSheet(null, () => { State.sort = "latest"; location.hash = "#/list"; }, { search: true, fresh: true, title: "매물 찾기" }));
     $$("[data-quick]", view).forEach(b => b.addEventListener("click", () => {
       resetFilters(); Object.assign(State.filters, JSON.parse(b.dataset.quick));
       location.hash = "#/list";
@@ -330,7 +368,7 @@ const ListScreen = {
   tab: "list", wideLocked: true,
   renderWide: () => SplitView.render("list"),
   why() {
-    const on = FILTERS.filter(f => State.filters[f.key] !== "전체").map(f => `${f.name} ‘${State.filters[f.key]}’`);
+    const on = FILTERS.filter(f => State.filters[f.key] !== "전체").map(f => f.toggle ? `‘${f.name}’` : `${f.name} ‘${State.filters[f.key]}’`);
     if (State.q) on.unshift(`검색어 ‘${esc(State.q)}’`);
     return on.length ? `${on.join(", ")} 조건 때문에 결과가 없어요.` : "다른 조건으로 찾아보세요.";
   },
@@ -373,22 +411,17 @@ const MapScreen = {
     return `<div class="map-screen">
       <div class="map-canvas" aria-label="매물 지도 (시제품용 일러스트 지도)">
         ${MapScreen.art()}
-        ${items.map(l => `<button class="pin ${l.id === State.mapSelected ? "is-selected" : ""}" data-pin="${l.id}"
-            style="left:${l.pin.x}%; top:calc(var(--mt, 150px) + (100% - var(--mt, 150px) - 230px) * ${l.pin.y / 100})"
-            aria-label="${esc(l.sigungu)} ${esc(l.jimok)} ${fmt.man(l.price)}">
-            <span class="pin-price num">${fmt.short(l.price)}</span><span class="pin-sub">${l.jimok} · ${fmt.n(Math.round(fmt.py(l.areaM2)))}평</span>
-          </button>
-          <span class="pin-label" style="left:${l.pin.x}%; top:calc(var(--mt, 150px) + (100% - var(--mt, 150px) - 230px) * ${l.pin.y / 100})">${l.sigungu}</span>`).join("")}
+        ${items.map(l => UI.pin(l, { sel: l.id === State.mapSelected, style: `left:clamp(84px, ${l.pinM.x}%, calc(100% - 84px)); top:calc(var(--mt, 150px) + (100% - var(--mt, 150px) - 230px) * ${l.pinM.y / 100})` })).join("")}
       </div>
       <div class="map-top">${listHeader("map")}</div>
       <button class="map-fab" data-toast="내 위치: 시제품에서는 위치 권한을 요청하지 않아요" aria-label="내 위치로 이동">${icon("locate")}</button>
       <section class="msheet" aria-label="지도 매물 목록">
         <div class="msheet-grab" role="button" tabindex="0" aria-label="목록 펼치기/접기">
           <div class="sheet-handle" aria-hidden="true"></div>
-          <div class="msheet-head"><p>이 지역 매물 <b class="num">${items.length}</b>건</p>
-          ${sel ? `<span class="badge badge-accent">${icon("pin")}${esc(sel.sigungu)} 선택됨</span>` : `<span class="msheet-hint">핀을 눌러 매물을 확인하세요</span>`}</div>
+          <div class="msheet-head"><p>지도에 매물 <b class="num">${items.length}</b>건 모두 표시</p>
+          ${sel ? `<span class="badge badge-accent">${icon("pin")}${esc(sel.sigungu)} 선택됨</span>` : `<span class="msheet-hint">핀을 누르면 댓글도 볼 수 있어요</span>`}</div>
         </div>
-        <div class="msheet-list lrows">${ordered.map(l => UI.listingRow(l, { selected: l.id === State.mapSelected })).join("") ||
+        <div class="msheet-list lrows">${ordered.map(l => UI.listingRow(l, { selected: l.id === State.mapSelected }) + (l === sel ? UI.pinActions(l) : "")).join("") ||
           `<div class="empty">${icon("map")}<b>이 지역에 매물이 없어요</b></div>`}</div>
       </section>
     </div>`;
@@ -429,9 +462,6 @@ const MapScreen = {
         <path d="M200 420 C190 520 210 620 200 844"/>
         <path d="M0 640 C80 650 140 660 200 650"/>
       </g>
-      <g font-family="Pretendard Variable, sans-serif" font-size="15" font-weight="700" fill="#3B4452" letter-spacing="2">
-        <text x="270" y="232">강원</text><text x="24" y="412">경기</text><text x="168" y="492">충청</text><text x="326" y="492">경상</text><text x="24" y="572">전라</text>
-      </g>
     </svg>`;
   },
   mount(view) {
@@ -446,7 +476,6 @@ const MapScreen = {
     const mt = () => {
       const h = $(".map-top", view).offsetHeight;
       $(".map-canvas", view).style.setProperty("--mt", Math.max(150, h + 28) + "px");
-      $(".map-fab", view).style.top = Math.max(170, h + 12) + "px";
     };
     mt();
     let state = MapScreen._state || "peek", y = 0;
@@ -459,6 +488,10 @@ const MapScreen = {
       sheet.dataset.state = s;
       /* 시트가 y만큼 아래로 내려가 있으니 목록 끝에 같은 만큼 여백 → 마지막 매물까지 스크롤 가능 */
       list.style.paddingBottom = (y + 24) + "px";
+      /* 내 위치 버튼은 시트 바로 위 오른쪽 (핀 3칸 격자의 빈 칸) */
+      const fab = $(".map-fab", view);
+      fab.style.transition = sheet.style.transition.replace("transform", "top");
+      fab.style.top = Math.max(0, 72 + y - 64) + "px";
       grab.setAttribute("aria-expanded", s !== "peek");
     };
     go(state, false);
@@ -490,6 +523,8 @@ const MapScreen = {
     grab.addEventListener("keydown", e => {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(state === "peek" ? "half" : state === "half" ? "full" : "peek"); }
     });
+    /* 선택한 매물의 댓글 시트 (닫으면 댓글 수를 다시 그림) */
+    view.addEventListener("click", e => { const b = e.target.closest("[data-open-cmt]"); if (b) openComments(byId(b.dataset.openCmt), () => { if (App.current === "map") App.rerender(true); }); });
     /* 핀 선택 */
     $$("[data-pin]", view).forEach(p => p.addEventListener("click", () => {
       const id = Number(p.dataset.pin);
@@ -508,7 +543,7 @@ const SplitView = {
     const items = filterListings();
     const sel = items.find(l => l.id === State.mapSelected);
     /* 지도 핀 y 좌표: 위아래 여백 8% 안쪽으로 */
-    const pos = l => `left:${l.pin.x}%; top:calc(8% + ${l.pin.y} * 0.86%)`;
+    const pos = l => `left:clamp(100px, ${l.pin.x}%, calc(100% - 100px)); top:calc(8% + ${l.pin.y} * 0.86%)`; /* 핀이 넓어져 가장자리에서 잘리지 않게 */
     return `<div class="dk-split" data-mode="${mode}">
       <section class="dk-split-list" aria-label="매물 목록">
         ${listHeader(mode)}
@@ -523,13 +558,9 @@ const SplitView = {
         <div class="map-canvas">
           ${SplitView.art()}
           ${[["강원", 70, 14], ["경기", 9, 40], ["충청", 42, 75], ["경상", 88, 77], ["전라", 10, 93]].map(([t, x, y]) => `<span class="dk-region" style="left:${x}%;top:${y}%" aria-hidden="true">${t}</span>`).join("")}
-          ${items.map(l => `<button class="pin ${l.id === State.mapSelected ? "is-selected" : ""}" data-pin="${l.id}" style="${pos(l)}"
-              aria-label="${esc(l.sigungu)} ${esc(l.jimok)} ${fmt.man(l.price)}" aria-pressed="${l.id === State.mapSelected}">
-              <span class="pin-price num">${fmt.short(l.price)}</span><span class="pin-sub">${l.jimok} · ${fmt.n(Math.round(fmt.py(l.areaM2)))}평</span>
-            </button>
-            <span class="pin-label" style="${pos(l)}">${l.sigungu}</span>`).join("")}
+          ${items.map(l => UI.pin(l, { sel: l.id === State.mapSelected, full: true, pressed: true, style: pos(l) })).join("")}
         </div>
-        <div class="dk-map-head">${icon("map", "ic-18")}<span>지도에 매물 <b class="num">${items.length}</b>건</span><span class="dk-map-hint">핀을 누르면 요약 · 목록에 마우스를 올리면 핀 강조</span></div>
+        <div class="dk-map-head">${icon("map", "ic-18")}<span>지도에 매물 <b class="num">${items.length}</b>건</span><span class="dk-map-hint">핀을 누르면 요약·댓글 · 목록에 마우스를 올리면 핀 강조</span></div>
         <button class="map-fab" data-toast="내 위치: 시제품에서는 위치 권한을 요청하지 않아요" aria-label="내 위치로 이동">${icon("locate")}</button>
         <div class="dk-map-pop" aria-live="polite">${sel ? SplitView.pop(sel) : ""}</div>
       </section>
@@ -540,6 +571,7 @@ const SplitView = {
     return `<div class="card dk-pop-card">
       <div class="dk-pop-head"><span>${icon("pin", "ic-16")}선택한 매물</span><button class="icon-btn dk-pop-close" data-pop-close aria-label="요약 닫기">${icon("x", "ic-18")}</button></div>
       ${UI.listingRow(l)}
+      ${UI.pinActions(l)}
     </div>`;
   },
   /* 가로로 넓은 장식용 지도: 비율 고정 없이 늘어나도 선 굵기는 그대로(non-scaling-stroke) */
@@ -626,7 +658,11 @@ const SplitView = {
       const id = Number(p.dataset.pin);
       select(State.mapSelected === id ? null : id);
     }));
-    pop.addEventListener("click", e => { if (e.target.closest("[data-pop-close]")) select(null); });
+    pop.addEventListener("click", e => {
+      if (e.target.closest("[data-pop-close]")) select(null);
+      const c = e.target.closest("[data-open-cmt]");
+      if (c) openComments(byId(c.dataset.openCmt), () => { if (App.current === "list" || App.current === "map") App.rerender(true); });
+    });
     /* 목록 ↔ 지도 연동: 행에 마우스를 올리면 핀 강조, 핀에 올리면 행 강조 */
     const hover = (id, on) => {
       const p = $(`[data-pin="${id}"]`, view), r = $(`.dk-split-rows .lrow[data-id="${id}"]`, view);
@@ -706,6 +742,7 @@ const DetailScreen = {
       </div>
       <h1>${esc(l.title)}</h1>
       <p class="d-addr">${icon("pin", "ic-16")}${esc(l.addr)}</p>
+      <a class="d-social" href="#cmt-${l.id}" data-jump-road="cmt-${l.id}">${icon("eye", "ic-18")}<span>지금 <b class="num">${Watch.n(l)}명</b>이 보고 있어요</span><span class="d-social-cmt">${icon("chat", "ic-18")}댓글 <b class="num">${Comments.count(l.id)}</b></span></a>
       <div class="d-price">
         <b class="num">${fmt.man(l.price)}</b>
         <p class="num">평당 ${fmt.perPy(l).toFixed(1)}만원 <span aria-hidden="true">·</span> 공시지가의 ${ratio}배</p>
@@ -744,6 +781,8 @@ const DetailScreen = {
       <h2 class="h-sec">매물 소개</h2>
       <p class="d-desc">${esc(l.desc)}</p>
     </section>
+
+    <div class="section" id="cmt-${l.id}">${UI.comments(l)}</div>
 
     <section class="section">
       <details class="acc acc-plain" open>
@@ -914,6 +953,8 @@ const DetailScreen = {
             <p class="d-desc">${esc(l.desc)}</p>
           </section>
 
+          <div class="dk-block card card-pad" id="cmt-${l.id}">${UI.comments(l)}</div>
+
           <section class="dk-block">
             <h2 class="h-sec">상세 정보</h2>
             <dl class="kv dk-kv card card-pad">
@@ -990,6 +1031,7 @@ const DetailScreen = {
   mount(view, { id }) {
     const l = byId(id);
     if (!l) return;
+    UI.bindComments(view);
     if (App.wide) {
       /* PC: 썸네일을 누르면 큰 사진 교체 */
       const main = $("[data-main]", view);
@@ -1163,48 +1205,79 @@ const AiScreen = {
    ========================================================= */
 const SavedScreen = {
   tab: "saved",
+  /* 폴더 줄: 전체 + 폴더별(색·아이콘·개수) + 새 폴더 */
+  folderBar() {
+    const all = Store.get().length, cur = State.folder || "all";
+    return `<div class="fd-bar">
+      <div class="chip-row fd-chips" role="group" aria-label="관심 폴더">
+        <button class="chip fd-chip" data-folder="all" aria-pressed="${cur === "all"}">${icon("folder", "ic-18")}전체 <span class="num">${all}</span></button>
+        ${Folders.list().map(f => `<button class="chip fd-chip" data-folder="${f.id}" aria-pressed="${cur === f.id}">${Folders.dot(f, "sm")}${esc(f.name)} <span class="num">${Folders.items(f.id).length}</span></button>`).join("")}
+        <button class="chip fd-chip fd-new" data-folder-new>${icon("plus", "ic-18")}새 폴더</button>
+      </div>
+      ${App.wide ? `<button class="btn btn-secondary fd-manage" data-folder-manage>${icon("settings", "ic-18")}폴더 관리</button>` : ""}
+    </div>`;
+  },
+  /* 지금 보는 폴더 제목 (폴더를 골랐을 때만) */
+  folderHead() {
+    const cur = State.folder || "all";
+    if (cur === "all") return "";
+    const f = Folders.byId(cur);
+    return `<div class="fd-head">${Folders.dot(f)}<div><b>${esc(f.name)}</b><span class="num">매물 ${Folders.items(cur).length}개</span></div>
+      <button class="btn btn-secondary" data-folder-edit="${f.id}">${icon("edit", "ic-18")}이름·색 바꾸기</button></div>`;
+  },
+  /* 매물 아래 폴더 표시 + 옮기기 */
+  folderTag(id) {
+    const f = Folders.byId(Folders.of(id));
+    return `<button class="fd-tag" data-move="${id}" aria-label="${esc(byId(id).title)} · 지금 ‘${esc(f.name)}’ 폴더 · 다른 폴더로 옮기기">${Folders.dot(f, "xs")}<span>${esc(f.name)}</span><span class="fd-tag-act">${icon("move", "ic-16")}옮기기</span></button>`;
+  },
+  emptyFolder: () => `<div class="empty">${icon("folder")}<b>이 폴더는 비어 있어요</b>‘전체’에서 매물 아래 ‘옮기기’를 눌러 넣어 보세요.</div>`,
   render() {
     const ids = Store.get();
-    const items = ids.map(byId).filter(Boolean);
+    if (State.folder && State.folder !== "all" && !Folders.list().some(f => f.id === State.folder)) State.folder = "all";
+    const items = Folders.items(State.folder || "all").map(byId).filter(Boolean);
     State.compare = State.compare.filter(id => ids.includes(id));
     const n = State.compare.length;
-    return `${UI.appbar({ title: "관심", back: false, left: true })}
-    <div class="seg-wrap"><div class="seg" role="tablist"><button role="tab" aria-selected="true">관심 매물 <span class="num">${items.length}</span></button><button role="tab" aria-selected="false" data-toast="저장한 리포트: 내 리포트 1건은 AI 진단 탭에 있어요">저장한 리포트</button></div></div>
+    return `${UI.appbar({ title: "관심", back: false, left: true, right: ids.length ? `<button class="btn btn-ghost appbar-act" data-folder-manage>${icon("folder", "ic-18")}폴더 관리</button>` : "" })}
+    <div class="seg-wrap"><div class="seg" role="tablist"><button role="tab" aria-selected="true">관심 매물 <span class="num">${ids.length}</span></button><button role="tab" aria-selected="false" data-toast="저장한 리포트: 내 리포트 1건은 AI 진단 탭에 있어요">저장한 리포트</button></div></div>
+    ${ids.length ? `${SavedScreen.folderBar()}${SavedScreen.folderHead()}
     ${items.length ? `<p class="saved-guide">${icon("compare", "ic-16")}최대 3개를 골라 나란히 비교할 수 있어요</p>
     <div class="lrows saved-list">${items.map(l => `<div class="saved-item">
         <button class="check-btn" data-cmp="${l.id}" role="checkbox" aria-checked="${State.compare.includes(l.id)}" aria-label="${esc(l.title)} 비교에 추가">${icon("check", "ic-18")}</button>
         ${UI.listingRow(l)}
-      </div>`).join("")}</div>
+        ${SavedScreen.folderTag(l.id)}
+      </div>`).join("")}</div>` : SavedScreen.emptyFolder()}
     <div class="compare-bar">
       <button class="btn btn-navy btn-lg btn-block" data-compare ${n < 2 ? "disabled" : ""}>${icon("compare", "ic-20")}${n < 2 ? "2개 이상 선택하면 비교할 수 있어요" : `${n}개 매물 비교하기`}</button>
     </div>` :
-    `<div class="empty">${icon("heart")}<b>아직 관심 매물이 없어요</b>매물의 하트를 눌러 저장해 보세요.<br><a class="btn btn-primary" href="#/list">매물 보러 가기</a></div>`}`;
+    `<div class="empty">${icon("heart")}<b>아직 관심 매물이 없어요</b>매물의 하트를 눌러 저장해 보세요.<br><a class="btn btn-primary" href="#/map">매물 보러 가기</a></div>`}`;
   },
-  /* PC: 관심 매물 표 + 아래에 나란히 비교표 */
+  /* PC: 폴더 줄 + 관심 매물 표 + 아래에 나란히 비교표 */
   renderWide() {
     const ids = Store.get();
-    const items = ids.map(byId).filter(Boolean);
+    if (State.folder && State.folder !== "all" && !Folders.list().some(f => f.id === State.folder)) State.folder = "all";
+    const items = Folders.items(State.folder || "all").map(byId).filter(Boolean);
     State.compare = State.compare.filter(id => ids.includes(id));
     const sel = State.compare.map(byId);
     const n = sel.length;
     const add = n === 2; /* 2개만 비교할 때: 열이 512px 로 늘어나지 않도록 세 번째 칸에 ‘매물 추가’ 안내 */
-    if (!items.length) return `<div class="dk-page"><header class="dk-head"><h1>관심 매물</h1></header>
+    if (!ids.length) return `<div class="dk-page"><header class="dk-head"><h1>관심 매물</h1></header>
       <div class="empty card">${icon("heart")}<b>아직 관심 매물이 없어요</b>매물의 하트를 눌러 저장해 보세요.<br><a class="btn btn-primary" href="#/list">매물 보러 가기</a></div></div>${wideFooter()}`;
     return `<div class="dk-page">
       <header class="dk-head dk-head-row">
-        <div><h1>관심 매물 <span class="h-count num">${items.length}</span></h1><p>${icon("compare", "ic-16")}왼쪽 칸을 눌러 최대 3개를 고르면 아래 비교표에 나란히 보여요</p></div>
+        <div><h1>관심 매물 <span class="h-count num">${ids.length}</span></h1><p>${icon("folder", "ic-16")}폴더로 나눠 보관하고, 왼쪽 칸을 눌러 최대 3개를 고르면 아래 비교표에 나란히 보여요</p></div>
         <button class="btn btn-secondary" data-toast="저장한 리포트: 내 리포트 1건은 AI 진단 메뉴에 있어요">${icon("file", "ic-18")}저장한 리포트</button>
       </header>
-      <div class="card dk-table-card">
+      ${SavedScreen.folderBar()}${SavedScreen.folderHead()}
+      ${items.length ? `<div class="card dk-table-card">
         <table class="dk-table">
           <caption class="sr-only">관심 매물 ${items.length}건</caption>
           <thead><tr>
-            <th scope="col" class="c-check">비교</th><th scope="col">매물</th><th scope="col" class="c-num">가격</th><th scope="col" class="c-num c-wide">평당가</th>
+            <th scope="col" class="c-check">비교</th><th scope="col">매물 · 폴더</th><th scope="col" class="c-num">가격</th><th scope="col" class="c-num c-wide">평당가</th>
             <th scope="col" class="c-num">면적</th><th scope="col" class="c-wide">지목 · 용도지역</th><th scope="col">AI 점수</th><th scope="col"><span class="sr-only">관심 해제</span></th>
           </tr></thead>
           <tbody>${items.map(l => `<tr class="${State.compare.includes(l.id) ? "is-picked" : ""}">
             <td class="c-check"><button class="check-btn" data-cmp="${l.id}" role="checkbox" aria-checked="${State.compare.includes(l.id)}" aria-label="${esc(l.title)} 비교에 추가">${icon("check", "ic-18")}</button></td>
-            <td><a class="dk-tcell" href="#/detail/${l.id}"><span class="dk-tthumb">${UI.photo(l.photo, l.seed)}</span><span><b>${esc(l.title)}</b><small>${esc(l.sido)} ${esc(l.sigungu)} · <span class="num">매물번호 ${l.no}</span></small><span class="dk-t-tags"><span class="badge badge-navy">${l.jimok}</span><span class="badge">${l.zone}</span></span></span></a></td>
+            <td><a class="dk-tcell" href="#/detail/${l.id}"><span class="dk-tthumb">${UI.photo(l.photo, l.seed)}</span><span><b>${esc(l.title)}</b><small>${esc(l.sido)} ${esc(l.sigungu)} · <span class="num">매물번호 ${l.no}</span></small><span class="dk-t-tags"><span class="badge badge-navy">${l.jimok}</span><span class="badge">${l.zone}</span></span></span></a>${SavedScreen.folderTag(l.id)}</td>
             <td class="c-num num"><b>${fmt.man(l.price)}</b><small class="dk-t-sub">평당 ${fmt.perPy(l).toFixed(1)}만원</small></td>
             <td class="c-num num c-wide">${fmt.perPy(l).toFixed(1)}만원</td>
             <td class="c-num num">${fmt.pyText(l.areaM2)}<small>${fmt.m2(l.areaM2)}</small></td>
@@ -1213,7 +1286,7 @@ const SavedScreen = {
             <td class="c-fav">${UI.fav(l.id)}</td>
           </tr>`).join("")}</tbody>
         </table>
-      </div>
+      </div>` : `<div class="card">${SavedScreen.emptyFolder()}</div>`}
 
       <section class="dk-section">
         <div class="section-head"><div><h2>나란히 비교 <span class="h-count num">${n}</span></h2><p>‘최저·최대·최고’는 비교 중인 매물 안에서의 순위이며 좋고 나쁨을 뜻하지 않아요.</p></div></div>
@@ -1238,8 +1311,94 @@ const SavedScreen = {
     }));
     const cb = $("[data-compare]", view);
     if (cb) cb.addEventListener("click", () => openCompare(State.compare.map(byId)));
+    view.addEventListener("click", e => {
+      const f = e.target.closest("[data-folder]");
+      if (f) { State.folder = f.dataset.folder; App.rerender(true); const again = $(`[data-folder="${State.folder}"]`); if (again) again.focus({ preventScroll: true }); return; }
+      if (e.target.closest("[data-folder-new]")) return openFolderEditor(null, fid => { State.folder = fid; });
+      const ed = e.target.closest("[data-folder-edit]");
+      if (ed) return openFolderEditor(ed.dataset.folderEdit);
+      if (e.target.closest("[data-folder-manage]")) return openFolderManager();
+      const mv = e.target.closest("[data-move]");
+      if (mv) openMoveSheet(Number(mv.dataset.move));
+    });
   }
 };
+
+/* 폴더 만들기·고치기 시트: 이름 + 색 6가지 + 아이콘 8가지 (기본 폴더는 지울 수 없음) */
+function openFolderEditor(fid, onSaved) {
+  const isNew = !fid, f = isNew ? { name: "", color: "green", icon: "pin" } : Folders.byId(fid);
+  if (isNew && !Member.is() && Folders.list().length >= 5) return Paywall.popup("무료 회원은 관심 폴더를 5개까지 만들 수 있어요");
+  const draft = { ...f };
+  UI.sheet({
+    title: isNew ? "새 폴더 만들기" : "폴더 고치기", label: isNew ? "새 폴더 만들기" : "폴더 고치기",
+    body: `<div class="fd-preview" data-fd-preview></div>
+      <div class="field"><label for="fd-name">폴더 이름 <span class="req-mark">필수</span></label><input id="fd-name" maxlength="14" placeholder="예) 주말 답사 갈 곳" value="${esc(draft.name)}" aria-describedby="fd-name-err"><p class="field-err" id="fd-name-err" hidden>폴더 이름을 적어 주세요</p></div>
+      <div class="field"><span class="label-like" id="fd-color-l">색</span>
+        <div class="fd-swatches" role="radiogroup" aria-labelledby="fd-color-l">${FOLDER_COLORS.map(([k, c, name]) => `<button type="button" role="radio" class="fd-swatch" data-color="${k}" style="--fd:${c}" aria-checked="${draft.color === k}" aria-label="${name}">${icon("check", "ic-20")}</button>`).join("")}</div></div>
+      <div class="field"><span class="label-like" id="fd-icon-l">아이콘</span>
+        <div class="fd-icons" role="radiogroup" aria-labelledby="fd-icon-l">${FOLDER_ICONS.map(([k, name]) => `<button type="button" role="radio" class="fd-icon-opt" data-icon="${k}" aria-checked="${draft.icon === k}">${icon(k)}<span>${name}</span></button>`).join("")}</div></div>
+      ${!isNew && fid !== "f0" ? `<div class="fd-danger"><button type="button" class="btn btn-ghost fd-del" data-fd-del>${icon("trash", "ic-18")}이 폴더 지우기</button><p class="caption">지우면 안에 있던 매물은 ‘기본 폴더’로 옮겨져요.</p></div>` : fid === "f0" ? `<p class="caption">기본 폴더는 지울 수 없어요. 이름·색·아이콘은 바꿀 수 있어요.</p>` : ""}`,
+    foot: `<button class="btn btn-primary btn-lg btn-block" data-fd-save>${isNew ? "폴더 만들기" : "저장하기"}</button>`,
+    onMount(el, close) {
+      const prev = () => { $("[data-fd-preview]", el).innerHTML = `${Folders.dot(draft)}<b>${esc(draft.name || "새 폴더")}</b>`; };
+      prev();
+      $("#fd-name", el).addEventListener("input", e => { draft.name = e.target.value; e.target.removeAttribute("aria-invalid"); $("#fd-name-err", el).hidden = true; prev(); });
+      el.addEventListener("click", e => {
+        const c = e.target.closest("[data-color]"), ic = e.target.closest("[data-icon]");
+        if (c) { draft.color = c.dataset.color; $$("[data-color]", el).forEach(x => x.setAttribute("aria-checked", x === c)); prev(); }
+        if (ic) { draft.icon = ic.dataset.icon; $$("[data-icon]", el).forEach(x => x.setAttribute("aria-checked", x === ic)); prev(); }
+        const del = e.target.closest("[data-fd-del]");
+        if (del) {
+          if (!del.classList.contains("is-confirm")) { del.classList.add("is-confirm"); del.innerHTML = `${icon("trash", "ic-18")}한 번 더 누르면 지워져요`; return; }
+          Folders.remove(fid); if (State.folder === fid) State.folder = "all";
+          close(false); UI.toast(`‘${f.name}’ 폴더를 지웠어요`); return;
+        }
+        if (e.target.closest("[data-fd-save]")) {
+          const name = draft.name.trim();
+          if (!name) { const i = $("#fd-name", el); i.setAttribute("aria-invalid", "true"); $("#fd-name-err", el).hidden = false; i.focus(); return; }
+          let id = fid;
+          if (isNew) id = Folders.add({ name, color: draft.color, icon: draft.icon });
+          else Folders.update(fid, { name, color: draft.color, icon: draft.icon });
+          if (onSaved) onSaved(id);
+          close(false); App.rerender(true);
+          UI.toast(isNew ? `‘${name}’ 폴더를 만들었어요` : "폴더를 고쳤어요");
+        }
+      });
+    }
+  });
+}
+/* 폴더 관리: 모든 폴더 한눈에 → 고치기 / 새 폴더 */
+function openFolderManager() {
+  UI.sheet({
+    title: "폴더 관리", label: "폴더 관리",
+    body: `<ul class="fd-manage-list">${Folders.list().map(f => `<li>${Folders.dot(f)}<div><b>${esc(f.name)}</b><span class="num">매물 ${Folders.items(f.id).length}개${f.id === "f0" ? " · 기본" : ""}</span></div><button type="button" class="btn btn-secondary" data-fm-edit="${f.id}">${icon("edit", "ic-18")}고치기</button></li>`).join("")}</ul>`,
+    foot: `<button class="btn btn-primary btn-lg btn-block" data-fm-new>${icon("plus", "ic-20")}새 폴더 만들기</button>`,
+    onMount(el, close) {
+      el.addEventListener("click", e => {
+        const ed = e.target.closest("[data-fm-edit]");
+        if (ed) { close(false); setTimeout(() => openFolderEditor(ed.dataset.fmEdit), 0); }
+        if (e.target.closest("[data-fm-new]")) { close(false); setTimeout(() => openFolderEditor(null, fid => { State.folder = fid; }), 0); }
+      });
+    }
+  });
+}
+/* 매물을 다른 폴더로 옮기기 */
+function openMoveSheet(id) {
+  const l = byId(id), cur = Folders.of(id);
+  UI.sheet({
+    title: "어느 폴더로 옮길까요?", label: "폴더 옮기기",
+    body: `<p class="muted" style="margin-bottom:8px">${esc(l.title)}</p>
+      <div class="radio-list fd-move-list" role="radiogroup" aria-label="폴더">${Folders.list().map(f => `<button role="radio" aria-checked="${f.id === cur}" data-to="${f.id}">${Folders.dot(f, "sm")}<span class="fd-move-name">${esc(f.name)} <small class="num">${Folders.items(f.id).length}개</small></span>${icon("check")}</button>`).join("")}</div>
+      <button type="button" class="btn btn-secondary btn-block" style="margin-top:16px" data-move-new>${icon("plus", "ic-18")}새 폴더 만들어서 옮기기</button>`,
+    onMount(el, close) {
+      el.addEventListener("click", e => {
+        const b = e.target.closest("[data-to]");
+        if (b) { Folders.move(id, b.dataset.to); close(false); App.rerender(true); UI.toast(`‘${Folders.byId(b.dataset.to).name}’ 폴더로 옮겼어요`); }
+        if (e.target.closest("[data-move-new]")) { close(false); setTimeout(() => openFolderEditor(null, fid => Folders.move(id, fid)), 0); }
+      });
+    }
+  });
+}
 
 /* 비교 항목: [라벨, 값, 순위 배지, 작은 보조 값] — 모바일 비교 시트와 PC 비교표가 같이 씀 */
 function compareRows(items) {
@@ -1270,73 +1429,3 @@ function openCompare(items) {
   });
 }
 
-/* =========================================================
-   6. 내 정보 (스텁)
-   ========================================================= */
-const MeScreen = {
-  tab: "me",
-  /* v1.3 글씨 크기: 보통 / 크게 (휴대폰·브라우저 글씨 크기 설정 위에 한 단계 더) */
-  textCard() {
-    const v = TextSize.get();
-    return `<div class="ts-card card card-pad">
-      <div class="ts-card-head"><h2>글씨 크기</h2><p>글씨가 작게 느껴지면 ‘크게’를 눌러 보세요. 휴대폰 글씨 크기 설정도 그대로 따라가요.</p></div>
-      <div class="ts-options" role="radiogroup" aria-label="글씨 크기">
-        ${[["md", "보통", "가나다 17"], ["lg", "크게", "가나다 19"]].map(([k, name, sample]) => `<button type="button" role="radio" id="ts-${k}" class="ts-opt ts-opt-${k}" data-textsize="${k}" aria-checked="${v === k}"><span class="ts-opt-sample" aria-hidden="true">가</span><span>${name}</span>${icon("check", "ic-18")}</button>`).join("")}
-      </div>
-    </div>`;
-  },
-  renderWide() {
-    return `<div class="dk-page dk-narrow">
-      <header class="dk-head"><h1>내 정보</h1></header>
-      <div class="dk-me-grid">
-        <div>
-          <div class="profile card card-pad">
-            <span class="agent-avatar lg" aria-hidden="true">${icon("user")}</span>
-            <div><b>땅찾는사람 님</b><p>일반 회원</p><p>land****@example.com</p></div>
-            <button class="btn btn-secondary" data-toast="프로필 수정: 시제품에서는 준비 중이에요" style="padding:0 14px">수정</button>
-          </div>
-          <div class="me-stats card">
-            <a href="#/saved"><b class="num">${Store.get().length}</b><span>관심 매물</span></a>
-            <a href="#/ai"><b class="num">1</b><span>AI 리포트</span></a>
-            <button data-toast="${Store.inquiries() ? `문의 ${Store.inquiries()}건이 접수돼 있어요 (시제품)` : "문의 내역이 없어요"}"><b class="num">${Store.inquiries()}</b><span>문의 내역</span></button>
-          </div>
-        </div>
-        <div>
-          ${MeScreen.textCard()}
-          <ul class="menu card" style="margin-top:12px">
-            ${[["edit", "내가 등록한 매물"], ["file", "토지문서 발급 내역"], ["bell", "알림 설정"], ["help", "고객센터 · 자주 묻는 질문"], ["info", "약관 및 개인정보 처리방침"], ["settings", "설정"]]
-              .map(([i, t]) => `<li><button data-toast="${t}: 시제품에서는 준비 중이에요">${icon(i, "ic-20")}<span>${t}</span>${icon("chev-r", "ic-18")}</button></li>`).join("")}
-          </ul>
-          <button class="btn btn-ghost btn-block" style="margin-top:12px;color:var(--gray-600)" data-toast="로그아웃 (시제품)">로그아웃</button>
-        </div>
-      </div>
-    </div>
-    ${wideFooter()}`;
-  },
-  render() {
-    return `${UI.appbar({ title: "내 정보", back: false, left: true, right: `<button class="icon-btn" data-toast="설정: 시제품에서는 준비 중이에요" aria-label="설정">${icon("settings")}</button>` })}
-    <section class="section" style="padding-top:8px">
-      <div class="profile card card-pad">
-        <span class="agent-avatar lg" aria-hidden="true">${icon("user")}</span>
-        <div><b>땅찾는사람 님</b><p>일반 회원</p><p>land****@example.com</p></div>
-        <button class="btn btn-secondary" data-toast="프로필 수정: 시제품에서는 준비 중이에요" style="padding:0 14px">수정</button>
-      </div>
-      <div class="me-stats card">
-        <a href="#/saved"><b class="num">${Store.get().length}</b><span>관심 매물</span></a>
-        <a href="#/ai"><b class="num">1</b><span>AI 리포트</span></a>
-        <button data-toast="${Store.inquiries() ? `문의 ${Store.inquiries()}건이 접수돼 있어요 (시제품)` : "문의 내역이 없어요"}"><b class="num">${Store.inquiries()}</b><span>문의 내역</span></button>
-      </div>
-    </section>
-    <section class="section">
-      ${MeScreen.textCard()}
-    </section>
-    <section class="section">
-      <ul class="menu card">
-        ${[["edit", "내가 등록한 매물"], ["file", "토지문서 발급 내역"], ["bell", "알림 설정"], ["help", "고객센터 · 자주 묻는 질문"], ["info", "약관 및 개인정보 처리방침"]]
-          .map(([i, t]) => `<li><button data-toast="${t}: 시제품에서는 준비 중이에요">${icon(i, "ic-20")}<span>${t}</span>${icon("chev-r", "ic-18")}</button></li>`).join("")}
-      </ul>
-      <button class="btn btn-ghost btn-block" style="margin-top:12px;color:var(--gray-600)" data-toast="로그아웃 (시제품)">로그아웃</button>
-      <p class="caption" style="text-align:center;margin-top:8px">땅앤땅 시제품 v1.3 · 공모전 제출용</p>
-    </section>`;
-  }
-};

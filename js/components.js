@@ -71,7 +71,7 @@ UI.bindFav = function (root) {
       x.setAttribute("aria-pressed", on);
       x.setAttribute("aria-label", `관심 매물${on ? " 해제" : " 저장"}`);
     });
-    UI.toast(on ? "관심 매물에 저장했어요" : "관심 매물에서 뺐어요");
+    UI.toast(on ? `관심 매물 ‘${Folders.byId(Folders.of(id)).name}’에 저장했어요` : "관심 매물에서 뺐어요");
     document.dispatchEvent(new CustomEvent("saved:change"));
   });
 };
@@ -87,6 +87,7 @@ UI.listingRow = function (l, opts = {}) {
         <p class="lrow-price num">${fmt.man(l.price)}</p>
         <p class="lrow-meta num">${fmt.pyText(l.areaM2)} · 평당 ${fmt.perPy(l).toFixed(1)}만원</p>
         <p class="lrow-road">${roadBadge(l.road)}</p>
+        ${UI.social(l)}
         <p class="lrow-addr">${esc(l.sido)} ${esc(l.sigungu)}</p>
       </div>
     </a>
@@ -128,7 +129,7 @@ UI.closeSheets = function () {
   UI._sheets.forEach(c => c(false));
   $("#overlay-root").innerHTML = "";
 };
-UI.sheet = function ({ title, body, foot = "", label, onMount, cls = "" }) {
+UI.sheet = function ({ title, body, foot = "", label, onMount, onClose, cls = "" }) {
   const host = $("#overlay-root");
   const el = document.createElement("div");
   el.className = "overlay";
@@ -150,6 +151,7 @@ UI.sheet = function ({ title, body, foot = "", label, onMount, cls = "" }) {
     el.classList.remove("is-open");
     document.removeEventListener("keydown", onKey);
     setTimeout(() => el.remove(), 300);
+    if (onClose) onClose();
     if (restoreFocus && prevFocus && prevFocus.focus && prevFocus.isConnected) prevFocus.focus({ preventScroll: true });
   };
   UI._sheets.add(close);
@@ -228,6 +230,8 @@ UI.roadCard = function (r, { title = "도로 접근성", sub = "도로 폭·종�
         <div><dt>접한 도로 폭</dt><dd class="num">${r.width ? `약 ${r.width}m` : "없음 (맹지)"}</dd></div>
         <div><dt>도로 종류</dt><dd>${r.width ? `${esc(r.type)} · ${esc(r.paved)}` : "접한 도로 없음"}</dd></div>
         <div><dt>도로접면 (공부)</dt><dd>${esc(r.face)}</dd></div>
+        <div><dt>차량 진입</dt><dd>${r.car ? "승용차 가능" : "어려움"}</dd></div>
+        <div><dt>도로에 접한 면</dt><dd>${r.sides >= 2 ? "2면 (코너)" : r.sides === 1 ? "1면" : "없음"}</dd></div>
       </dl>
     </div>
     <div class="road-scale" role="img" aria-label="도로 폭 등급 5단계 중 ${ROAD.steps[st]}">
@@ -253,3 +257,93 @@ UI.textSizeBtn = function (cls = "", id = "ts-home") {
   const on = TextSize.get() === "lg";
   return `<button type="button" id="${id}" class="text-size-btn ${cls}" data-textsize aria-pressed="${on}"><span class="ts-glyph" aria-hidden="true">가<b>가</b></span><span class="ts-label">글씨 크게</span></button>`;
 };
+
+/* =========================================================
+   v1.4 · 지금 보는 사람 · 댓글 · 지도 핀
+   ========================================================= */
+/* 목록 카드 한 줄: 지금 보는 사람 + 댓글 수 */
+UI.social = l => `<p class="lrow-social"><span>${icon("eye", "ic-16")}<b class="num">${Watch.n(l)}명</b>이 보고 있어요</span><span>${icon("chat", "ic-16")}댓글 <b class="num">${Comments.count(l.id)}</b></span></p>`;
+
+/* 지도 핀: 가격 + ‘N명이 보고 있어요’. 폰 화면에서 선택하지 않은 핀은 겹치지 않게 ‘N명 보는 중’으로 줄임 */
+UI.pin = function (l, { sel = false, full = false, style = "", pressed = false } = {}) {
+  const n = Watch.n(l);
+  return `<button class="pin ${sel ? "is-selected" : ""}" data-pin="${l.id}" style="${style}"${pressed ? ` aria-pressed="${sel}"` : ""}
+      aria-label="${esc(l.sigungu)} ${esc(l.jimok)} ${fmt.man(l.price)}, 지금 ${n}명이 보고 있어요">
+      <span class="pin-price num">${fmt.short(l.price)}</span>
+      <span class="pin-watch">${icon("eye")}<span class="num">${full || sel ? `${n}명이 보고 있어요` : `${n}명 보는 중`}</span></span>
+    </button>
+    <span class="pin-label" style="${style}">${esc(l.sigungu)} · ${esc(l.jimok)}</span>`;
+};
+
+/* 선택한 매물 아래 행동 줄 (지도 시트 · PC 요약 카드) */
+UI.pinActions = l => `<div class="pin-actions">
+    <button type="button" class="btn btn-secondary btn-block" data-open-cmt="${l.id}">${icon("chat", "ic-18")}댓글 <span class="num">${Comments.count(l.id)}</span>개 보기·쓰기</button>
+  </div>`;
+
+/* 댓글 묶음: 상세 화면 · 댓글 시트 공용 */
+UI.comments = function (l, { sheet = false } = {}) {
+  const list = Comments.of(l.id);
+  const h = sheet ? "h3" : "h2";
+  return `<section class="cmt ${sheet ? "in-sheet" : ""}" data-cmt="${l.id}" aria-label="댓글">
+    <div class="cmt-head">
+      <${h} class="h-sec">댓글 <span class="h-count num">${list.length}</span></${h}>
+      <span class="cmt-watch">${icon("eye", "ic-16")}지금 <b class="num">${Watch.n(l)}명</b>이 보고 있어요</span>
+    </div>
+    <form class="cmt-form" data-cmt-form novalidate>
+      <label class="sr-only" for="cmt-in-${l.id}">댓글 쓰기</label>
+      <textarea id="cmt-in-${l.id}" maxlength="200" placeholder="다녀온 이야기나 궁금한 점을 남겨 주세요" aria-describedby="cmt-err-${l.id}"></textarea>
+      <p class="field-err" id="cmt-err-${l.id}" hidden>댓글 내용을 적어 주세요</p>
+      <div class="cmt-form-foot"><span class="caption num" data-cmt-len>0 / 200</span><button class="btn btn-primary" type="submit">${icon("chat", "ic-18")}댓글 남기기</button></div>
+    </form>
+    <ul class="cmt-list">${list.length ? list.map(c => `<li class="cmt-item ${c.mine ? "is-mine" : ""}">
+        <div class="cmt-meta"><span class="cmt-avatar" aria-hidden="true">${esc(c.who.slice(0, 1))}</span><b>${esc(c.who)}</b>${c.mine ? `<span class="badge badge-accent">내 댓글</span>` : ""}<span class="cmt-date num">${esc(c.date)}</span></div>
+        <p>${esc(c.text)}</p>
+        ${c.mine ? `<button type="button" class="text-link" data-cmt-del="${c.cid}">${icon("trash", "ic-16")}지우기</button>` : ""}
+      </li>`).join("") : `<li class="cmt-empty">아직 댓글이 없어요. 첫 댓글을 남겨 주세요.</li>`}</ul>
+    <p class="caption">예시 댓글은 가상이고, 내가 쓴 댓글은 이 기기에만 저장돼요 (시제품).</p>
+  </section>`;
+};
+/* 댓글 동작: 한 번만 등록(이벤트 위임) → 묶음만 다시 그림 */
+UI.bindComments = function (root) {
+  const redraw = (sec, focusSel) => {
+    const l = byId(sec.dataset.cmt), sheet = sec.classList.contains("in-sheet");
+    sec.outerHTML = UI.comments(l, { sheet });
+    const again = $(`[data-cmt="${l.id}"]`, root);
+    if (again && focusSel) { const f = $(focusSel, again); if (f) f.focus({ preventScroll: true }); }
+  };
+  root.addEventListener("input", e => {
+    const ta = e.target.closest(".cmt-form textarea");
+    if (!ta) return;
+    const f = ta.form; $("[data-cmt-len]", f).textContent = `${ta.value.length} / 200`;
+    if (ta.value.trim()) { ta.removeAttribute("aria-invalid"); $(".field-err", f).hidden = true; }
+  });
+  root.addEventListener("submit", e => {
+    const f = e.target.closest("[data-cmt-form]");
+    if (!f) return;
+    e.preventDefault();
+    const ta = $("textarea", f), sec = f.closest("[data-cmt]");
+    if (!ta.value.trim()) { ta.setAttribute("aria-invalid", "true"); $(".field-err", f).hidden = false; ta.focus(); return; }
+    Comments.add(Number(sec.dataset.cmt), ta.value.trim());
+    redraw(sec, ".cmt-item.is-mine p");
+    const mine = $(`[data-cmt="${sec.dataset.cmt}"] .cmt-item.is-mine`, root);
+    if (mine) { mine.setAttribute("tabindex", "-1"); mine.focus({ preventScroll: true }); }
+    UI.toast("댓글을 남겼어요");
+  });
+  root.addEventListener("click", e => {
+    const d = e.target.closest("[data-cmt-del]");
+    if (!d) return;
+    const sec = d.closest("[data-cmt]");
+    Comments.remove(Number(sec.dataset.cmt), d.dataset.cmtDel);
+    redraw(sec, "textarea");
+    UI.toast("댓글을 지웠어요");
+  });
+};
+/* 지도에서 여는 댓글 시트 */
+function openComments(l, onClose) {
+  UI.sheet({
+    title: `댓글 · ${esc(l.sigungu)} ${esc(l.jimok)}`, label: "매물 댓글", cls: "sheet-tall",
+    body: `<a class="cmt-listing" href="#/detail/${l.id}" data-close>${esc(l.title)}<span class="num">${fmt.man(l.price)}</span>${icon("chev-r", "ic-18")}</a>${UI.comments(l, { sheet: true })}`,
+    onMount(el) { UI.bindComments(el); },
+    onClose
+  });
+}

@@ -11,7 +11,10 @@ const App = {
     [/^#\/report\/(\d+)$/, ReportScreen, "report", m => ({ id: m[1] })],
     [/^#\/saved$/, SavedScreen, "saved"],
     [/^#\/me$/, MeScreen, "me"],
-    [/^#\/news$/, NewsScreen, "news"]
+    [/^#\/news$/, NewsScreen, "news"],
+    [/^#\/settings$/, SettingsScreen, "settings"],
+    [/^#\/payment$/, PaymentScreen, "payment"],
+    [/^#\/signup$/, SignupScreen, "signup"]
   ],
   current: null,
   history: 0,
@@ -97,7 +100,7 @@ const App = {
       if (window.ResizeObserver) new ResizeObserver(sync).observe(appbar);
     }
     $$('[data-textsize=""]').forEach(b => b.setAttribute("aria-pressed", TextSize.get() === "lg"));
-    document.title = ({ home: "홈", list: "매물", map: "매물 지도", detail: "매물 상세", ai: "AI 진단", report: "AI 리포트", saved: "관심", me: "내 정보", news: "부동산·토지 뉴스" }[name] || "") + " · 땅앤땅";
+    document.title = ({ home: "홈", list: "매물", map: "매물 지도", detail: "매물 상세", ai: "AI 진단", report: "AI 리포트", saved: "관심", me: "내 정보", news: "부동산·토지 뉴스", settings: "설정", payment: "결제 정보 관리", signup: "회원가입" }[name] || "") + " · 땅앤땅";
   },
   rerender(keep = false) { this.render(keep); },
 
@@ -109,6 +112,11 @@ const App = {
     if (skip) skip.addEventListener("click", e => { e.preventDefault(); const v = $("#view"); v.focus({ preventScroll: true }); });
     /* 전역 리스너는 여기서 한 번만 등록 */
     document.addEventListener("saved:change", () => { if (this.current === "saved" || this.current === "me") this.render(true); });
+    /* v1.4: 멤버십(시연 전환 포함)이 바뀌면 지금 화면을 다시 그림 (리포트 잠금·내 정보 배지) · 카드가 바뀌면 내 정보·결제 화면 */
+    document.addEventListener("member:change", () => { UI.closeSheets(); this.render(true); });
+    document.addEventListener("cards:change", () => { if (this.current === "payment" || this.current === "me") this.render(true); });
+    /* 회원가입 링크를 누르면 처음 단계부터 */
+    document.addEventListener("click", e => { if (e.target.closest('a[href="#/signup"]')) Signup.reset(); });
     let rt;
     window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (this.current === "map" && !this.wide) this.render(true); }, 150); });
     /* 폭이 768px 경계를 넘으면 모바일 ↔ PC 레이아웃 전환 */

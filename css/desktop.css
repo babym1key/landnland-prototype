@@ -424,3 +424,20 @@
   .topnav .ts-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 .dk-buy-kv > div:last-child:nth-child(odd) { grid-column: 1 / -1; } /* 칸이 홀수면 마지막 칸을 한 줄 전체로 (빈 칸 없음) */
+
+/* =================== v1.4 · PC =================== */
+.wide .dk-pop-card .pin-actions { padding: 4px 16px 14px; }
+.wide .fd-bar { padding: 0 0 12px; flex-wrap: nowrap; }
+.wide .fd-chips { flex: 1 1 auto; min-width: 0; padding-left: 0 !important; padding-right: 0 !important; flex-wrap: wrap; overflow: visible; }
+.wide .fd-manage { margin: 0; flex: none; }
+.wide .fd-head { margin: 0 0 12px; }
+.wide .dk-table .fd-tag { margin: 8px 0 0 86px; max-width: calc(100% - 86px); }
+.wide .saved-item .fd-tag { margin-left: 56px; }
+.wide .dk-set { max-width: 720px; }
+.wide .dk-pay { max-width: 760px; }
+.wide .su-wide { max-width: 600px; margin: 0 auto; }
+.wide .su-title { font-size: var(--t-h2); margin-bottom: 16px; }
+.wide .pw-card { max-width: 560px; left: 50%; right: auto; transform: translateX(-50%); width: calc(100% - 32px); }
+.wide .rp-side-secs a { display: flex; align-items: center; }
+.wide .member-card .btn { width: 100%; }
+.wide .search-btn .btn { min-height: 48px; }

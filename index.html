@@ -77,12 +77,20 @@
     <symbol id="i-road" viewBox="0 0 24 24"><path d="M8.5 3 4 21M15.5 3 20 21"/><path d="M12 4v2.6M12 10.2v3.2M12 17.4V20"/></symbol>
     <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
     <symbol id="i-sprout" viewBox="0 0 24 24"><path d="M12 21v-8.5"/><path d="M12 12.5c0-4.4 3.1-7.5 8-7.5 0 4.4-3.1 7.5-8 7.5z"/><path d="M12 10.5C12 7 9.5 4.5 4.5 4.5c0 3.6 2.6 6 7.5 6z"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.2"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.2"/><path d="M2.5 9.5h19M6 15h4"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/><path d="M10 11v5.5M14 11v5.5"/></symbol>
+    <symbol id="i-crown" viewBox="0 0 24 24"><path d="M3.5 8 8 12l4-6.5 4 6.5 4.5-4-1.8 10.5H5.3z"/><path d="M5.5 21h13"/></symbol>
+    <symbol id="i-move" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 14h6M12.5 11.5 15 14l-2.5 2.5"/></symbol>
   </svg>
 
   <div class="stage">
     <aside class="stage-info" aria-label="시제품 안내">
-      <div class="logo-row"><svg class="ic" aria-hidden="true"><use href="#i-sprout"/></svg>땅앤땅 시제품 v1.3</div>
-      <p>러닝코리아 ‘땅앤땅’ 모바일 UI/UX 개선 + AI 토지진단 리포트 모바일 시각화 시제품입니다. v1.3: 큰 글씨 · 도로 접근성 · 부동산 뉴스. 매물·리포트 데이터는 가상입니다.</p>
+      <div class="logo-row"><svg class="ic" aria-hidden="true"><use href="#i-sprout"/></svg>땅앤땅 시제품 v1.4</div>
+      <p>러닝코리아 ‘땅앤땅’ 모바일 UI/UX 개선 + AI 토지진단 리포트 모바일 시각화 시제품입니다. v1.4: 설정 · 지도 댓글 · 관심 폴더 · 멤버십. 매물·리포트·결제는 모두 가상이며 실제 결제는 일어나지 않아요.</p>
       <nav aria-label="화면 바로가기">
         <a href="#/home">① 홈</a>
         <a href="#/list">② 매물 목록</a>
@@ -93,6 +101,9 @@
         <a href="#/saved">관심 · 비교</a>
         <a href="#/news">부동산·토지 뉴스</a>
         <a href="#/me">내 정보</a>
+        <a href="#/settings">설정 (글씨 · 시연 모드)</a>
+        <a href="#/payment">결제 정보 · 멤버십</a>
+        <a href="#/signup">회원가입</a>
       </nav>
       <small>390 × 844 기준 폰 프레임 보기입니다. 노트북·태블릿 폭(768px 이상)에서는 PC 화면이 기본이며, 오른쪽 위 ‘PC 화면으로 보기’로 돌아갈 수 있어요.</small>
     </aside>
@@ -130,7 +141,7 @@
 
       <nav class="tabbar" aria-label="주요 메뉴">
         <a href="#/home" data-tab="home"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>홈</a>
-        <a href="#/list" data-tab="list"><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg>매물</a>
+        <a href="#/map" data-tab="list"><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg>매물</a>
         <a href="#/ai" data-tab="ai"><svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg>AI 진단</a>
         <a href="#/saved" data-tab="saved"><svg class="ic" aria-hidden="true"><use href="#i-heart"/></svg>관심</a>
         <a href="#/me" data-tab="me"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg>내 정보</a>
@@ -148,6 +159,7 @@
   <script src="js/screens.js"></script>
   <script src="js/report.js"></script>
   <script src="js/news.js"></script>
+  <script src="js/account.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
